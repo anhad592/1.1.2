@@ -52,6 +52,8 @@ DEFAULT_BACKUP_SETTINGS = {
 # Collections that must NEVER be wiped/overwritten on restore — these hold
 # infra/credential state that should survive a data restore.
 PROTECTED_COLLECTIONS = {"app_backup_settings"}
+# AI auto-learned data — always included in every backup, even when empty.
+AI_LEARNING_COLLECTIONS = ("ai_memory", "ai_item_aliases", "ai_chat_sessions", "ai_chat_messages")
 
 # Module-level scheduler handle (created on FastAPI startup).
 _scheduler: Optional[AsyncIOScheduler] = None
@@ -112,12 +114,13 @@ async def update_settings(db, patch: Dict[str, Any]) -> Dict[str, Any]:
 async def _dump_all_collections(db) -> bytes:
     """Serialise every collection (except protected ones) into a single
     ZIP whose entries are <collection>.json files. Returns the ZIP bytes."""
-    collections = await db.list_collection_names()
+    collections = set(await db.list_collection_names()) | set(AI_LEARNING_COLLECTIONS)
     buf = io.BytesIO()
     manifest = {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "db_name": db.name,
         "collections": {},
+        "ai_learnings": {},
     }
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in sorted(collections):
@@ -127,8 +130,10 @@ async def _dump_all_collections(db) -> bytes:
             payload = json.dumps(docs, default=str, ensure_ascii=False)
             zf.writestr(f"{name}.json", payload)
             manifest["collections"][name] = len(docs)
+            if name in AI_LEARNING_COLLECTIONS:
+                manifest["ai_learnings"][name] = len(docs)
         zf.writestr("__manifest__.json", json.dumps(manifest, indent=2))
-    return buf.getvalue()
+    return buf.getvalue(), manifest
 
 
 async def restore_from_zip(db, file_bytes: bytes) -> Dict[str, Any]:
@@ -285,14 +290,19 @@ async def run_backup_now(db) -> Dict[str, Any]:
     settings = await get_settings(db)
     started = datetime.now(timezone.utc)
     try:
-        blob = await _dump_all_collections(db)
+        blob, manifest = await _dump_all_collections(db)
         filename = f"jk-backup-{started.strftime('%Y%m%d-%H%M%S')}.zip"
         await asyncio.to_thread(_send_via_gmail, settings, blob, filename)
+        ai = manifest["ai_learnings"]
+        ai_note = (f"AI learnings included: {ai.get('ai_memory', 0)} notes, "
+                   f"{ai.get('ai_item_aliases', 0)} learned item names, "
+                   f"{ai.get('ai_chat_messages', 0)} chat messages")
         status = {
             "last_run_at": started.isoformat(),
             "last_run_status": "success",
-            "last_run_message": f"Sent to {settings.get('send_to')}",
+            "last_run_message": f"Sent to {settings.get('send_to')} · {ai_note}",
             "last_run_size_bytes": len(blob),
+            "last_run_ai_learnings": ai,
         }
         logger.info("Backup OK (%s bytes) → %s", len(blob), settings.get("send_to"))
     except Exception as e:

@@ -1352,7 +1352,7 @@ async def patch_backup_settings(body: BackupSettingsUpdate, admin=Depends(requir
 @api_router.post("/admin/backup/run")
 async def run_backup_now(admin=Depends(require_users_admin)):
     """Trigger an immediate backup-and-email run."""
-    return await backup_mod.run_backup_now(db)
+    return await backup_mod.run_backup_now(_main_db)
 
 
 AI_LEARNING_COLLECTIONS = {
@@ -1487,7 +1487,7 @@ async def backup_ai_summary(admin=Depends(require_users_admin)):
 async def download_backup(admin=Depends(require_users_admin)):
     """Full backup ZIP (all data incl. AI memory/learning) as a file download."""
     from fastapi.responses import Response as _Resp
-    blob = await backup_mod._dump_all_collections(_main_db)
+    blob, _ = await backup_mod._dump_all_collections(_main_db)
     fname = f"jk-backup-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}.zip"
     return _Resp(content=blob, media_type="application/zip",
                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
@@ -10284,7 +10284,7 @@ async def on_startup():
 
     # Start the Gmail backup scheduler (daily cron, defaults to 9 PM IST).
     try:
-        await backup_mod.init_scheduler(db)
+        await backup_mod.init_scheduler(_main_db)
     except Exception as e:
         logger.exception("Failed to init backup scheduler: %s", e)
 
