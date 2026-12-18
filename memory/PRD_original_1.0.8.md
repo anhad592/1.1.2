@@ -63,3 +63,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - Ledger 'Show only incomplete slips' toggle + count (dispatchCompleteness helper in DispatchLedger.jsx).
 - Daily Pending Alert (backend/pending_alert.py): 8 PM IST email via Emergent email listing last-7-day slips missing GR#/bags (Ludhiana excluded); recipient = backup send_to → gmail_user → first non-placeholder admin email. Endpoints GET /admin/pending-alert/preview, POST /admin/pending-alert/send; card in Admin Settings.
 - Pending Alert card: tap a slip → opens DispatchEditDialog (via /dispatches/by-slip) with GR focused; list refreshes after save.
+- AI assistant button is draggable anywhere (DraggableFab.jsx), position saved in localStorage 'ai_fab_pos'; tap still opens chat.

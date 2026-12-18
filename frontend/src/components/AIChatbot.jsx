@@ -19,6 +19,7 @@ import {
   Wrench,
   ImagePlus,
 } from "lucide-react";
+import DraggableFab from "@/components/DraggableFab";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
@@ -542,14 +543,15 @@ export default function AIChatbot() {
   return (
     <>
       {!open && (
-        <button
+        <DraggableFab
           onClick={() => setOpen(true)}
           data-testid="ai-chatbot-fab"
-          className="fixed z-[55] bottom-[calc(6rem+env(safe-area-inset-bottom))] right-[calc(1.25rem+env(safe-area-inset-right))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:right-[calc(1.5rem+env(safe-area-inset-right))] h-14 w-14 rounded-full bg-gradient-to-br from-[#E65100] to-[#c94300] text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all flex items-center justify-center border-2 border-white"
+          title="Tap to open · drag to move"
+          className="fixed z-[55] bottom-[calc(6rem+env(safe-area-inset-bottom))] right-[calc(1.25rem+env(safe-area-inset-right))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:right-[calc(1.5rem+env(safe-area-inset-right))] h-14 w-14 rounded-full bg-gradient-to-br from-[#E65100] to-[#c94300] text-white shadow-lg hover:shadow-xl hover:scale-105 transition-[box-shadow,transform] flex items-center justify-center border-2 border-white"
           aria-label="Open AI assistant"
         >
-          <Sparkles className="w-6 h-6" />
-        </button>
+          <Sparkles className="w-6 h-6 pointer-events-none" />
+        </DraggableFab>
       )}
 
       {open && (
