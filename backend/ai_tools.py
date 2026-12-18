@@ -556,12 +556,56 @@ def _habit_match(habits: List[Dict[str, Any]], texts: List[str]) -> Optional[Dic
     return best[2] if best else None
 
 
+_CS_RE = re.compile(r"\bcent(?:er|re)\s*stand\b", re.I)
+_KIT_RE = re.compile(r"\bkit\b", re.I)
+_NO_KIT_RE = re.compile(r"\b(?:without|w/o|wo|bina|bagair|no|non)\s*-?\s*kit\b|\bwithout\b", re.I)
+
+
+def _is_center_stand(name: str) -> bool:
+    return bool(_CS_RE.search(name or ""))
+
+
+def _has_kit(name: str) -> bool:
+    return bool(_KIT_RE.search(name or ""))
+
+
+def _kit_base(name: str) -> tuple:
+    return tuple(t for t in _toks(name) if t not in {"kit", "with", "without"})
+
+
+async def party_kit_preference(db, customer_id: str) -> Optional[str]:
+    """'kit' / 'plain' — how this party's centre stands were dispatched before
+    (falls back to its orders). None when there is no clear history."""
+    for coll in ("dispatches", "orders"):
+        kit = plain = 0
+        async for d in db[coll].find({"customer_id": customer_id}, {"_id": 0, "items.item_name": 1}).sort("_id", -1).limit(300):
+            for it in d.get("items") or []:
+                nm = it.get("item_name") or ""
+                if _is_center_stand(nm):
+                    if _has_kit(nm):
+                        kit += 1
+                    else:
+                        plain += 1
+        if kit != plain:
+            return "kit" if kit > plain else "plain"
+    return None
+
+
+async def _kit_counterpart(db, item: Dict[str, Any], want_kit: bool) -> Optional[Dict[str, Any]]:
+    base = _kit_base(item.get("name") or "")
+    async for x in db.items.find({"name": {"$regex": r"cent(er|re)\s*stand", "$options": "i"}}, {"_id": 0}):
+        if x.get("id") != item.get("id") and _has_kit(x.get("name")) == want_kit and _kit_base(x.get("name")) == base:
+            return x
+    return None
+
+
 async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Resolve each requested row to a real item: explicit item_id → learned
     party alias → party's usual items from ALL past orders (incl. manual
     New Order entries) → learned global alias → fuzzy on AI guess / written."""
     rows: List[Dict[str, Any]] = []
     habits: Optional[List[Dict[str, Any]]] = None
+    kit_pref: Any = ...  # lazily loaded
     for idx, row in enumerate(items or []):
         nm = str(row.get("item_name") or "").strip()
         written = str(row.get("written_as") or "").strip() or nm
@@ -610,6 +654,24 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
             f = await _fuzzy_find_item(db, written)
             it = (await db.items.find_one({"id": f["id"]}, {"_id": 0})) if f else None
             source = "ai_match" if it else source
+        kit_note = None
+        if it and source not in ("corrected", "learned_party") and _is_center_stand(it.get("name")):
+            # Centre stands come with or without kit: follow what was written,
+            # else what this party has been dispatched before.
+            if _NO_KIT_RE.search(written):
+                want = "plain"
+            elif _has_kit(written):
+                want = "kit"
+            else:
+                if kit_pref is ...:
+                    kit_pref = await party_kit_preference(db, cust["id"]) if cust.get("id") else None
+                want = kit_pref
+            if want and _has_kit(it.get("name")) != (want == "kit"):
+                alt = await _kit_counterpart(db, it, want == "kit")
+                if alt:
+                    kit_note = f"{'with' if want == 'kit' else 'without'} kit as per party history" \
+                        if not (_NO_KIT_RE.search(written) or _has_kit(written)) else f"{'with' if want == 'kit' else 'without'} kit as written"
+                    it, source = alt, "kit_history"
         if bags > 0 and it:
             # "2 bag" → pieces using the product's bag size (max of its range)
             prod = await db.products.find_one({"id": it.get("product_id")}, {"_id": 0, "max_per_bag": 1, "min_per_bag": 1}) \
@@ -621,7 +683,7 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
                      "item_id": (it or {}).get("id"), "item_name": (it or {}).get("name"),
                      "variant": (row.get("variant") or "").strip() or None,
                      "description": row.get("description") or "",
-                     "corrected": bool(row.get("corrected")), "source": source})
+                     "corrected": bool(row.get("corrected")), "source": source, "kit_note": kit_note})
     return rows
 
 
