@@ -853,9 +853,7 @@ async def login(body: UserIn):
             email_ok = True
         except Exception as e:
             logger.warning("OTP email send failed: %s", e)
-        # Fallback for resilience/testing: always log the code server-side so
-        # a misconfigured mailbox can never fully lock the admin out.
-        logger.info("Admin OTP for %s (challenge %s): %s", user["email"], challenge_id, code)
+        logger.info("Admin OTP issued for %s (challenge %s, emailed=%s)", user["email"], challenge_id, email_ok)
         return {
             "otp_required": True,
             "challenge_id": challenge_id,

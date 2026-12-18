@@ -67,3 +67,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - Estimates: Edit button in Records → loads into builder, PUT /estimates/{id} re-prices keeping same number (linked order unchanged).
 - Print fix: slip + ledger print clone their area into body-level #print-portal (lib/print.js) — fixes blank print preview.
 - Dispatch slips print + PDF (email/WhatsApp) on A5 portrait (render_slip_pdf pagesize A5; printElement pageSize 'A5 portrait' + #print-portal[data-page=a5] CSS).
+- Security: OTP no longer logged. Backups exclude users.password, login_attestations photo/GPS, admin_otp_challenges; restore keeps existing values by id/email and reports users_need_password_reset.

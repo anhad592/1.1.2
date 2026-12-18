@@ -215,6 +215,10 @@ export default function BackupRestore() {
       });
       const total = data.total_collections || 0;
       toast.success(`Restore complete — ${total} collection(s) reloaded`, { id: tid });
+      const needReset = data.users_need_password_reset || [];
+      if (needReset.length) {
+        toast.warning(`${needReset.length} user(s) need a new password (backups never carry passwords): ${needReset.join(", ")}`, { duration: 15000 });
+      }
       loadAiSummary();
       setRestoreConfirmOpen(false);
       setPendingFile(null);

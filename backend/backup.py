@@ -53,6 +53,12 @@ DEFAULT_BACKUP_SETTINGS = {
 # infra/credential state that should survive a data restore.
 PROTECTED_COLLECTIONS = {"app_backup_settings"}
 # AI auto-learned data — always included in every backup, even when empty.
+# Never exported: password hashes, login photos + GPS, live OTP challenges.
+SKIP_ON_DUMP = {"admin_otp_challenges"}
+SENSITIVE_FIELDS = {
+    "users": ("password",),
+    "login_attestations": ("photo_b64", "latitude", "longitude", "accuracy_meters"),
+}
 AI_LEARNING_COLLECTIONS = ("ai_memory", "ai_item_aliases", "ai_chat_sessions", "ai_chat_messages")
 
 # Module-level scheduler handle (created on FastAPI startup).
@@ -124,9 +130,10 @@ async def _dump_all_collections(db) -> bytes:
     }
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in sorted(collections):
-            if name in PROTECTED_COLLECTIONS:
+            if name in PROTECTED_COLLECTIONS or name in SKIP_ON_DUMP:
                 continue
-            docs = await db[name].find({}, {"_id": 0}).to_list(length=10_000_000)
+            proj = {"_id": 0, **{f: 0 for f in SENSITIVE_FIELDS.get(name, ())}}
+            docs = await db[name].find({}, proj).to_list(length=10_000_000)
             payload = json.dumps(docs, default=str, ensure_ascii=False)
             zf.writestr(f"{name}.json", payload)
             manifest["collections"][name] = len(docs)
@@ -177,6 +184,7 @@ async def restore_from_zip(db, file_bytes: bytes) -> Dict[str, Any]:
         return blob.decode("utf-8", errors="replace")
 
     summary: Dict[str, int] = {}
+    summary_extra: Dict[str, Any] = {}
     for entry in names:
         coll_name = entry[:-5]   # strip .json
         if coll_name in PROTECTED_COLLECTIONS:
@@ -198,6 +206,25 @@ async def restore_from_zip(db, file_bytes: bytes) -> Dict[str, Any]:
             )
         if not isinstance(docs, list):
             raise ValueError(f"Expected a list of documents in '{entry}'")
+        # Backups carry no passwords / login photos / GPS — keep the values
+        # already in this database for the same records.
+        keep = SENSITIVE_FIELDS.get(coll_name)
+        if keep and docs:
+            proj = {"_id": 0, "id": 1, "email": 1, **{f: 1 for f in keep}}
+            cur = await db[coll_name].find({}, proj).to_list(length=10_000_000)
+            by_id = {c.get("id"): c for c in cur if c.get("id")}
+            by_email = {str(c.get("email") or "").lower(): c for c in cur if c.get("email")}
+            for d in docs:
+                if not isinstance(d, dict):
+                    continue
+                old_doc = by_id.get(d.get("id")) or (by_email.get(str(d.get("email") or "").lower()) if coll_name == "users" else None)
+                for f in keep:
+                    if d.get(f) in (None, "") and old_doc and old_doc.get(f) not in (None, ""):
+                        d[f] = old_doc[f]
+            if coll_name == "users":
+                no_pw = [d.get("email") or d.get("username") for d in docs if isinstance(d, dict) and not d.get("password")]
+                if no_pw:
+                    summary_extra["users_need_password_reset"] = no_pw
         # Wipe + reload
         await db[coll_name].delete_many({})
         if docs:
@@ -208,7 +235,7 @@ async def restore_from_zip(db, file_bytes: bytes) -> Dict[str, Any]:
                     d.pop("_id", None)
             await db[coll_name].insert_many(docs)
         summary[coll_name] = len(docs)
-    return {"restored": summary, "total_collections": len(summary)}
+    return {"restored": summary, "total_collections": len(summary), **summary_extra}
 
 
 # ------------------------------------------------------------ email
