@@ -1027,14 +1027,14 @@ export default function Estimates() {
             <tfoot>
               <tr className="border-t-2 border-slate-800">
                 <td colSpan={2} className="py-2 px-2"></td>
-                <td className="py-2 px-2 text-right font-bold uppercase tracking-wider text-slate-800 whitespace-nowrap">
+                <td className="py-2 px-2 text-right font-bold uppercase tracking-wider text-slate-800 whitespace-nowrap align-middle">
                   Line total
                 </td>
                 <td
-                  className="py-2 px-2 text-right tabular-nums font-mono font-extrabold text-slate-900 print:pr-8"
+                  className="py-2 px-2 text-right tabular-nums font-mono font-extrabold text-slate-900 whitespace-nowrap align-middle print:pr-8"
                   data-testid="estimate-line-total"
                 >
-                  ₹ {estimate.totals.line_total.toFixed(2)}
+                  ₹{Number(estimate.totals.line_total || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
               </tr>
             </tfoot>
