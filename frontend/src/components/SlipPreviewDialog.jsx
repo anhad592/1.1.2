@@ -1,3 +1,4 @@
+import { printElement } from "@/lib/print";
 import React from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -303,15 +304,7 @@ export default function SlipPreviewDialog({ slipRow, party, onClose }) {
                 );
               })()}
               <Button
-                onClick={() => {
-                  document.body.classList.add("printing-slip");
-                  const cleanup = () => {
-                    document.body.classList.remove("printing-slip");
-                    window.removeEventListener("afterprint", cleanup);
-                  };
-                  window.addEventListener("afterprint", cleanup);
-                  setTimeout(() => window.print(), 50);
-                }}
+                onClick={() => printElement("slip-print-area")}
                 data-testid="slip-print-btn"
                 className="bg-[#E65100] hover:bg-[#CC4800] text-white rounded-sm"
               >

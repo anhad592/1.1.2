@@ -35,6 +35,18 @@
     print-color-adjust: exact !important;
   }
 
+  /* ─── Portal print mode (lib/print.js) ───
+     The element to print is cloned into #print-portal on <body>; every
+     other top-level node is hidden so dialogs can't blank the page. */
+  body.printing-portal > *:not(#print-portal) { display: none !important; }
+  body.printing-portal #print-portal {
+    display: block !important;
+    position: static !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body.printing-portal { overflow: visible !important; height: auto !important; }
+
   /* ─── Slip-only print mode ───
      Activated when body has `.printing-slip` class. Hides everything
      except the dialog's slip body, so only the slip is printed. */
@@ -76,4 +88,8 @@
 .order-row-cv {
   content-visibility: auto;
   contain-intrinsic-size: auto 240px;
+}
+
+@media screen {
+  #print-portal { display: none !important; }
 }

@@ -65,3 +65,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - Pending Alert card: tap a slip → opens DispatchEditDialog (via /dispatches/by-slip) with GR focused; list refreshes after save.
 - AI assistant button is draggable anywhere (DraggableFab.jsx), position saved in localStorage 'ai_fab_pos'; tap still opens chat.
 - Estimates: Edit button in Records → loads into builder, PUT /estimates/{id} re-prices keeping same number (linked order unchanged).
+- Print fix: slip + ledger print clone their area into body-level #print-portal (lib/print.js) — fixes blank print preview.

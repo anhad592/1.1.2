@@ -1,3 +1,4 @@
+import { printElement } from "@/lib/print";
 import React, { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -80,15 +81,7 @@ export default function LedgerPrintDialog({
     pcs_total: pcsTotal !== null && pcsTotal !== undefined ? Number(pcsTotal) : null,
   });
 
-  const doPrint = () => {
-    document.body.classList.add("printing-ledger");
-    const cleanup = () => {
-      document.body.classList.remove("printing-ledger");
-      window.removeEventListener("afterprint", cleanup);
-    };
-    window.addEventListener("afterprint", cleanup);
-    setTimeout(() => window.print(), 50);
-  };
+  const doPrint = () => printElement("ledger-print-area", "10mm");
 
   const openEmail = () => {
     setRecipientEmail((party?.email || "").trim());
