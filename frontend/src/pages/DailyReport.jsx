@@ -854,7 +854,7 @@ body { padding: 12mm; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI"
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => setEditingDispatch({ ...dsp, _customerCity: g.city || "", _customerLocation: g.location || "", _customerAddress: g.address || "" })}
+                                onClick={() => setEditingDispatch({ ...dsp, bill_amount_required: g.bill_amount_required, _customerCity: g.city || "", _customerLocation: g.location || "", _customerAddress: g.address || "" })}
                                 disabled={!canEdit || !canEditLedger}
                                 title={!canEditLedger ? "Needs \"Edit customer ledger\" access" : (canEdit ? "Edit items, GR & bill" : lockMsg)}
                                 data-testid={`report-dispatch-edit-btn-${dsp.id}`}

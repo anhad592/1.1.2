@@ -806,6 +806,7 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
     transport_name = payload.get("transport_name") or ""
     dispatched_by = payload.get("dispatched_by") or ""
     items: List[Dict[str, Any]] = payload.get("items") or []
+    bill_required = payload.get("bill_amount_required") is not False
     bill_amount = float(payload.get("bill_amount") or 0)
     cash_amount = float(payload.get("cash_amount") or 0)
     grand_total = float(payload.get("grand_total") or 0)
@@ -1109,7 +1110,10 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ])
     )
-    if _is_ludhiana:
+    if not bill_required:
+        # Price list says no bill amount — drop the Bill/Cash box.
+        box_row = Table([["", ""]] if _is_ludhiana else [[right_box, ""]], colWidths=[75 * mm, "*"])
+    elif _is_ludhiana:
         # For Ludhiana parties the private-mark/bag-count box is omitted
         # entirely — the Bill/Cash box sits alone on this row.
         box_row = Table([[left_box, ""]], colWidths=[75 * mm, "*"])

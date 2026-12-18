@@ -304,6 +304,7 @@ export default function DispatchEditDialog({ open, onOpenChange, dispatch, custo
                 />
               </div>
             )}
+            {dispatch?.bill_amount_required !== false && (
             <div>
               <Label className="text-[10px] uppercase font-bold text-slate-500">Bill amount (₹)</Label>
               <Input
@@ -315,6 +316,7 @@ export default function DispatchEditDialog({ open, onOpenChange, dispatch, custo
                 className="no-spinner h-9 rounded-sm mt-0.5 font-mono-num text-right"
               />
             </div>
+            )}
             {!isLudhiana && (
               <div>
                 <Label className="text-[10px] uppercase font-bold text-slate-500">No. of bags</Label>

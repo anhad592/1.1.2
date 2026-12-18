@@ -39,6 +39,7 @@ export default function SlipPreviewDialog({ slipRow, party, onClose }) {
             {slipRow && (() => {
               const _hay = `${slipRow.raw.customer_city || ""} | ${party?.city || ""} | ${party?.location || ""} | ${party?.address || ""}`.toLowerCase();
               const isLudhianaSlip = /\bludhiana\b/.test(_hay);
+              const billRequired = slipRow.raw.bill_amount_required !== false;
               return (
               <div id="slip-print-area" className="px-6 py-5 print-target bg-white">
                 {/* Slip header */}
@@ -167,7 +168,8 @@ export default function SlipPreviewDialog({ slipRow, party, onClose }) {
                   const bagCount = Number(slipRow.raw.bag_count || 0);
                   return (
                     <div className="flex flex-wrap items-start gap-3 mb-3">
-                      <div className="inline-block border-2 border-slate-400 rounded-sm divide-y divide-slate-300">
+                      {billRequired && (
+                      <div className="inline-block border-2 border-slate-400 rounded-sm divide-y divide-slate-300" data-testid="slip-bill-cash-box">
                         <div className="px-3 py-2 flex items-center justify-between gap-6">
                           <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Bill amount</span>
                           <span className="tabular-nums font-bold text-slate-900">₹{fmtINR(billAmount)}/-</span>
@@ -182,6 +184,7 @@ export default function SlipPreviewDialog({ slipRow, party, onClose }) {
                           </div>
                         )}
                       </div>
+                      )}
                       {/* Private Mark (or Bill Number) + No. of Bags — hidden for Ludhiana parties */}
                       {!isLudhianaSlip && (
                         <div className="inline-block border-2 border-slate-400 rounded-sm divide-y divide-slate-300" data-testid="slip-mark-bags-box">
@@ -279,6 +282,7 @@ export default function SlipPreviewDialog({ slipRow, party, onClose }) {
                           (Number(it.net_unit_price || it.unit_price) || 0) *
                             (Number(it.quantity) || 0),
                       })),
+                      bill_amount_required: slipRow.raw.bill_amount_required !== false,
                       bill_amount: billAmount,
                       cash_amount: cashAmount,
                       line_amount: lineAmount,

@@ -3965,6 +3965,9 @@ async def get_dispatch_by_slip(slip_no: int, user=Depends(get_current_user)):
     cust: Dict[str, Any] = {}
     if d.get("customer_id"):
         cust = await db.customers.find_one({"id": d["customer_id"]}, {"_id": 0}) or {}
+    pl = await db.price_lists.find_one({"id": cust.get("price_list_id")}, {"_id": 0, "bill_amount_required": 1}) \
+        if cust.get("price_list_id") else None
+    d["bill_amount_required"] = bool((pl or {}).get("bill_amount_required", True))
     return {
         "dispatch": d,
         "customer": {
@@ -8492,6 +8495,7 @@ class SlipSharePayload(BaseModel):
     transport_name: Optional[str] = None
     dispatched_by: Optional[str] = None
     items: List[SlipItemIn] = Field(default_factory=list)
+    bill_amount_required: bool = True
     bill_amount: float = 0
     cash_amount: float = 0
     grand_total: float = 0
