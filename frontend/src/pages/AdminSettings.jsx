@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Save, AlertTriangle, Clock, Lock } from "lucide-react";
 import PwaHealth from "@/components/PwaHealth";
 import BackupRestore from "@/components/BackupRestore";
+import PendingAlertCard from "@/components/PendingAlertCard";
 
 // Software release version — surfaced in Admin Settings so operators can
 // quickly confirm which build they are running when reporting issues.
@@ -259,6 +260,8 @@ export default function AdminSettings() {
 
       {/* Backup & Restore */}
       <BackupRestore />
+
+      <PendingAlertCard />
     </div>
   );
 }

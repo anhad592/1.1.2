@@ -20,6 +20,7 @@ import jwt
 import bcrypt
 from rapidfuzz import fuzz, process as rf_process, utils as rf_utils
 import backup as backup_mod
+import pending_alert
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -1348,6 +1349,23 @@ async def get_backup_settings(admin=Depends(require_admin)):
 @api_router.patch("/admin/backup/settings")
 async def patch_backup_settings(body: BackupSettingsUpdate, admin=Depends(require_admin)):
     return await backup_mod.update_settings(db, body.dict(exclude_unset=True))
+
+
+@api_router.get("/admin/pending-alert/preview")
+async def pending_alert_preview(admin=Depends(require_users_admin)):
+    items = await pending_alert.build_pending(_main_db)
+    s = await backup_mod.get_settings(_main_db)
+    return {"count": len(items), "items": items, "send_to": await pending_alert._recipient(_main_db),
+            "schedule": f"{pending_alert.ALERT_HOUR:02d}:{pending_alert.ALERT_MINUTE:02d} IST",
+            "last_run_at": s.get("pending_alert_last_run_at"), "last_count": s.get("pending_alert_last_count")}
+
+
+@api_router.post("/admin/pending-alert/send")
+async def pending_alert_send(admin=Depends(require_users_admin)):
+    try:
+        return await pending_alert.send_pending_alert(_main_db)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @api_router.post("/admin/backup/run")
@@ -10371,6 +10389,7 @@ async def on_startup():
     # Start the Gmail backup scheduler (daily cron, defaults to 9 PM IST).
     try:
         await backup_mod.init_scheduler(_main_db)
+        pending_alert.schedule(_main_db)
     except Exception as e:
         logger.exception("Failed to init backup scheduler: %s", e)
 

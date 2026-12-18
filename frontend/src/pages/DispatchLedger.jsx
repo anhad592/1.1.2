@@ -182,10 +182,35 @@ function PartyCombobox({ customers, value, onChange, t }) {
   );
 }
 
+// Green/red rule for a ledger dispatch row (GR, bags, mark, bill amount).
+function dispatchCompleteness(r, selectedParty) {
+  const isDispatch = r.kind === "dispatch";
+  const raw = r.raw || {};
+  // Ludhiana parties do NOT require a GR number, bag count or
+  // a private mark — the printed slip hides all three for
+  // them — so those must not count against completeness or
+  // show up as "Missing". Uses the same location detection
+  // the slip preview/share logic uses below.
+  const _locHay = `${raw.customer_city || ""} | ${selectedParty?.city || ""} | ${selectedParty?.location || ""} | ${selectedParty?.address || ""}`.toLowerCase();
+  const isLudhianaParty = /\bludhiana\b/.test(_locHay);
+  const hasGr = isLudhianaParty || !!(raw.gr_number && String(raw.gr_number).trim());
+  const hasBags = isLudhianaParty || Number(raw.bag_count || 0) > 0;
+  const hasPvt = !!(selectedParty?.private_mark && String(selectedParty.private_mark).trim());
+  // Bill-number-mode parties satisfy the "mark" with a per-
+  // dispatch Bill Number instead of a private mark.
+  const billMode = !!selectedParty?.bill_number_mode;
+  const hasBillNo = !!(raw.bill_number && String(raw.bill_number).trim());
+  const hasMarkReq = isLudhianaParty ? true : (billMode ? hasBillNo : hasPvt);
+  const hasBill = raw.bill_amount_required === false || Number(raw.total_value || 0) > 0;
+  const isComplete = isDispatch && hasGr && hasBags && hasMarkReq && hasBill;
+  return { raw, isComplete, hasGr, hasBags, hasMarkReq, hasBill, billMode };
+}
+
 export default function DispatchLedger() {
   const { t } = useTranslation();
   const { isAdmin, canAct } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [onlyMissing, setOnlyMissing] = useState(false);
   const [dispatches, setDispatches] = useState([]);
   const [payments, setPayments] = useState([]);
   const [saleReturns, setSaleReturns] = useState([]);
@@ -1015,6 +1040,28 @@ export default function DispatchLedger() {
             </div>
 
             {/* Combined Debit / Credit ledger table */}
+            {(() => {
+              const missingCount = ledger.filter((r) => r.kind === "dispatch" && !dispatchCompleteness(r, selectedParty).isComplete).length;
+              return (
+                <div className="px-5 py-2.5 flex items-center gap-3 flex-wrap border-b border-slate-200 bg-slate-50" data-testid="ledger-missing-filter-bar">
+                  <button
+                    type="button"
+                    onClick={() => setOnlyMissing((v) => !v)}
+                    data-testid="ledger-only-missing-toggle"
+                    className={`inline-flex items-center gap-2 h-8 px-3 rounded-sm text-xs font-bold border-2 transition-colors ${onlyMissing ? "bg-red-700 border-red-700 text-white" : "bg-white border-red-300 text-red-700 hover:bg-red-50"}`}
+                  >
+                    <span className={`w-2.5 h-2.5 rounded-full ${onlyMissing ? "bg-white" : "bg-red-600"}`} />
+                    {onlyMissing ? "Showing only incomplete slips" : "Show only incomplete slips"}
+                  </button>
+                  <span className="text-xs text-slate-600" data-testid="ledger-missing-count">
+                    {missingCount === 0 ? "All slips complete" : `${missingCount} slip${missingCount === 1 ? "" : "s"} missing GR / bags / mark / bill`}
+                  </span>
+                  {onlyMissing && missingCount === 0 && (
+                    <span className="text-xs font-semibold text-emerald-700">Nothing pending</span>
+                  )}
+                </div>
+              );
+            })()}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b-2 border-slate-900">
@@ -1049,25 +1096,9 @@ export default function DispatchLedger() {
                     // field missing. Note: `private_mark` lives on the
                     // CUSTOMER doc, not the dispatch; `bag_count` and
                     // `total_value` (bill amount) live on the dispatch.
-                    const raw = r.raw || {};
-                    // Ludhiana parties do NOT require a GR number, bag count or
-                    // a private mark — the printed slip hides all three for
-                    // them — so those must not count against completeness or
-                    // show up as "Missing". Uses the same location detection
-                    // the slip preview/share logic uses below.
-                    const _locHay = `${raw.customer_city || ""} | ${selectedParty?.city || ""} | ${selectedParty?.location || ""} | ${selectedParty?.address || ""}`.toLowerCase();
-                    const isLudhianaParty = /\bludhiana\b/.test(_locHay);
-                    const hasGr = isLudhianaParty || !!(raw.gr_number && String(raw.gr_number).trim());
-                    const hasBags = isLudhianaParty || Number(raw.bag_count || 0) > 0;
-                    const hasPvt = !!(selectedParty?.private_mark && String(selectedParty.private_mark).trim());
-                    // Bill-number-mode parties satisfy the "mark" with a per-
-                    // dispatch Bill Number instead of a private mark.
-                    const billMode = !!selectedParty?.bill_number_mode;
-                    const hasBillNo = !!(raw.bill_number && String(raw.bill_number).trim());
-                    const hasMarkReq = isLudhianaParty ? true : (billMode ? hasBillNo : hasPvt);
-                    const hasBill = raw.bill_amount_required === false || Number(raw.total_value || 0) > 0;
-                    const isComplete = isDispatch && hasGr && hasBags && hasMarkReq && hasBill;
+                    const { raw, isComplete, hasGr, hasBags, hasMarkReq, hasBill, billMode } = dispatchCompleteness(r, selectedParty);
                     const isIncompleteDispatch = isDispatch && !isComplete;
+                    if (onlyMissing && !isIncompleteDispatch) return null;
                     const rowClass = isDispatch
                       ? isComplete
                         ? "bg-emerald-50 hover:bg-emerald-100 border-l-4 border-l-emerald-600"
