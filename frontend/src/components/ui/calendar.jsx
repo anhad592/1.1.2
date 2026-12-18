@@ -9,12 +9,23 @@ function Calendar({
   className,
   classNames,
   showOutsideDays = true,
+  size = "md",
   ...props
 }) {
+  const sized = size === "lg"
+    ? {
+        head_cell: "text-muted-foreground rounded-md w-12 font-semibold text-sm",
+        day: cn(buttonVariants({ variant: "ghost" }), "h-12 w-12 p-0 text-base font-normal aria-selected:opacity-100"),
+        nav_button: cn(buttonVariants({ variant: "outline" }), "h-9 w-9 bg-transparent p-0 opacity-60 hover:opacity-100"),
+        caption_label: "text-base font-bold",
+        table: "w-full border-collapse",
+        row: "flex w-full mt-1",
+      }
+    : {};
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
-      className={cn("p-3", className)}
+      className={cn(size === "lg" ? "p-4" : "p-3", className)}
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
         month: "space-y-4",
@@ -53,6 +64,7 @@ function Calendar({
         day_range_middle:
           "aria-selected:bg-accent aria-selected:text-accent-foreground",
         day_hidden: "invisible",
+        ...sized,
         ...classNames,
       }}
       components={{
