@@ -53,9 +53,13 @@ export default function Layout() {
     if (!el) return;
     const set = () => document.documentElement.style.setProperty("--topbar-h", `${el.offsetHeight}px`);
     set();
-    const ro = new ResizeObserver(set);
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(set);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, []);
   const nav = useNavigate();
   const location = useLocation();
