@@ -46,6 +46,12 @@
     color: #000 !important;
   }
   body.printing-portal { overflow: visible !important; height: auto !important; }
+  /* A5 dispatch slips: fit the 148mm page and tighten type */
+  #print-portal[data-page="a5"] { width: 148mm !important; box-sizing: border-box !important; font-size: 10px !important; }
+  #print-portal[data-page="a5"] #slip-print-area { padding: 0 !important; }
+  #print-portal[data-page="a5"] table { width: 100% !important; font-size: 10px !important; }
+  #print-portal[data-page="a5"] td, #print-portal[data-page="a5"] th { padding: 3px 5px !important; }
+  #print-portal[data-page="a5"] tr { page-break-inside: avoid; }
 
   /* ─── Slip-only print mode ───
      Activated when body has `.printing-slip` class. Hides everything

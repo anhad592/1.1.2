@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, A5
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
@@ -823,11 +823,11 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
-        pagesize=A4,
-        leftMargin=14 * mm,
-        rightMargin=14 * mm,
-        topMargin=14 * mm,
-        bottomMargin=14 * mm,
+        pagesize=A5,
+        leftMargin=10 * mm,
+        rightMargin=10 * mm,
+        topMargin=10 * mm,
+        bottomMargin=10 * mm,
         title=f"Dispatch Slip {slip_no}",
     )
 
@@ -932,7 +932,7 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
             ],
             [Paragraph(l, s_meta_right) for l in right_meta_lines],
         ]],
-        colWidths=["*", 80 * mm],
+        colWidths=["*", 55 * mm],
     )
     header_tbl.setStyle(
         TableStyle([
@@ -1043,7 +1043,7 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
     ])
 
     n_items = len(items)
-    col_widths = ["*", 20 * mm, 24 * mm, 32 * mm]
+    col_widths = ["*", 14 * mm, 18 * mm, 26 * mm]
     itbl = Table(data, colWidths=col_widths, repeatRows=1)
     row_style_cmds = [
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#94a3b8")),
@@ -1079,7 +1079,7 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
         )
     left_box = Table(
         _left_rows,
-        colWidths=[35 * mm, 35 * mm],
+        colWidths=[33 * mm, 33 * mm],
     )
     left_box.setStyle(
         TableStyle([
@@ -1097,7 +1097,7 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
             [Paragraph("PRIVATE MARK", s_lbl), Paragraph(f"<b>{private_mark or '—'}</b>", s_lblv_r)],
             [Paragraph("NO. OF BAGS", s_lbl), Paragraph(f"<b>{bag_count if bag_count else '—'}</b>", s_lblv_r)],
         ],
-        colWidths=[35 * mm, 25 * mm],
+        colWidths=[33 * mm, 25 * mm],
     )
     right_box.setStyle(
         TableStyle([
@@ -1112,13 +1112,13 @@ def render_slip_pdf(payload: Dict[str, Any]) -> bytes:
     )
     if not bill_required:
         # Price list says no bill amount — drop the Bill/Cash box.
-        box_row = Table([["", ""]] if _is_ludhiana else [[right_box, ""]], colWidths=[75 * mm, "*"])
+        box_row = Table([["", ""]] if _is_ludhiana else [[right_box, ""]], colWidths=[68 * mm, "*"])
     elif _is_ludhiana:
         # For Ludhiana parties the private-mark/bag-count box is omitted
         # entirely — the Bill/Cash box sits alone on this row.
-        box_row = Table([[left_box, ""]], colWidths=[75 * mm, "*"])
+        box_row = Table([[left_box, ""]], colWidths=[68 * mm, "*"])
     else:
-        box_row = Table([[left_box, right_box]], colWidths=[75 * mm, "*"])
+        box_row = Table([[left_box, right_box]], colWidths=[68 * mm, "*"])
     box_row.setStyle(
         TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")])
     )

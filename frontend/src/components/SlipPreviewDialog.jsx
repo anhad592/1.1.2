@@ -304,7 +304,7 @@ export default function SlipPreviewDialog({ slipRow, party, onClose }) {
                 );
               })()}
               <Button
-                onClick={() => printElement("slip-print-area")}
+                onClick={() => printElement("slip-print-area", "7mm", "A5 portrait")}
                 data-testid="slip-print-btn"
                 className="bg-[#E65100] hover:bg-[#CC4800] text-white rounded-sm"
               >
