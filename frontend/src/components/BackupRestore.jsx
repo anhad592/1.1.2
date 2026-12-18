@@ -418,44 +418,45 @@ export default function BackupRestore() {
         </div>
 
         {/* Manual actions */}
-        <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-sm border border-slate-200 p-3">
+        <div className="border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="rounded-sm border border-slate-200 p-3 flex flex-col min-w-0">
             <div className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
               <Download className="w-4 h-4 text-blue-600" /> Download backup
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1 flex-1">
               Save a full backup ZIP (all data + AI learning) to this device.
             </p>
             <Button
               onClick={downloadNow}
               disabled={downloading}
               data-testid="backup-download-btn"
-              className="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white rounded-sm h-9 font-bold"
+              className="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white rounded-sm min-h-9 h-auto py-2 whitespace-normal leading-tight text-center font-bold"
             >
               {downloading ? "Preparing…" : "Download backup"}
             </Button>
           </div>
-          <div className="rounded-sm border border-slate-200 p-3">
+          <div className="rounded-sm border border-slate-200 p-3 flex flex-col min-w-0">
             <div className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
               <Play className="w-4 h-4 text-emerald-600" /> Backup now
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1 flex-1">
               Build a fresh backup ZIP and email it immediately.
             </p>
             <Button
               onClick={runNow}
               disabled={running || loading || !s?.gmail_app_password_set}
-              className="mt-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm h-9 font-bold"
+              data-testid="backup-run-now-btn"
+              className="mt-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm min-h-9 h-auto py-2 whitespace-normal leading-tight text-center font-bold"
             >
               {running ? "Running…" : "Backup now"}
             </Button>
           </div>
 
-          <div className="rounded-sm border border-slate-200 p-3">
+          <div className="rounded-sm border border-slate-200 p-3 flex flex-col min-w-0">
             <div className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
               <Upload className="w-4 h-4 text-amber-600" /> Restore from file
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1 flex-1">
               Upload a previously emailed <span className="font-mono">.zip</span> backup. This <span className="font-bold text-rose-700">replaces all current data</span>.
             </p>
             <input
@@ -469,7 +470,8 @@ export default function BackupRestore() {
               onClick={() => fileRef.current?.click()}
               disabled={restoring || loading}
               variant="outline"
-              className="mt-3 w-full rounded-sm h-9 font-bold border-amber-300 text-amber-800 hover:bg-amber-50"
+              data-testid="backup-restore-btn"
+              className="mt-3 w-full rounded-sm min-h-9 h-auto py-2 whitespace-normal leading-tight text-center font-bold border-amber-300 text-amber-800 hover:bg-amber-50"
             >
               {restoring ? "Restoring…" : "Choose .zip and restore"}
             </Button>
