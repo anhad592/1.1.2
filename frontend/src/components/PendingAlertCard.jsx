@@ -68,13 +68,15 @@ export default function PendingAlertCard() {
           <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
             {items.map((i) => (
               <button type="button" key={i.slip_no} onClick={() => openSlip(i.slip_no)} disabled={opening === i.slip_no}
-                      className="w-full text-left py-1.5 px-1 flex items-center gap-3 text-sm hover:bg-red-50 transition-colors rounded-sm disabled:opacity-60"
+                      className="w-full text-left py-2 px-1 flex items-center gap-3 text-sm hover:bg-red-50 transition-colors rounded-sm disabled:opacity-60"
                       title="Tap to fill GR number and bags"
                       data-testid={`pending-alert-row-${i.slip_no}`}>
-                <span className="font-mono-num font-bold w-16">#{i.slip_no}</span>
-                <span className="text-slate-500 w-16 text-xs">{i.date}</span>
-                <span className="flex-1 truncate">{i.party}</span>
-                <span className="text-xs font-bold text-red-700">{opening === i.slip_no ? "Opening…" : i.missing.join(", ")}</span>
+                <span className="font-mono-num font-bold w-14 shrink-0">#{i.slip_no}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-slate-800 leading-snug break-words" data-testid={`pending-alert-party-${i.slip_no}`}>{i.party}</span>
+                  <span className="block text-[11px] text-slate-500">{i.date}</span>
+                </span>
+                <span className="text-xs font-bold text-red-700 shrink-0">{opening === i.slip_no ? "Opening…" : i.missing.join(", ")}</span>
                 <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             ))}
