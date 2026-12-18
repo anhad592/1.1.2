@@ -3554,6 +3554,15 @@ async def admin_dispatch_ledger(
         .limit(max(1, min(500, int(limit))))
     )
     rows = await cursor.to_list(length=500)
+    # Same rule as the Dispatch Report: the party's price list decides if a bill amount is needed.
+    cust_ids = list({r.get("customer_id") for r in rows if r.get("customer_id")})
+    custs = {c["id"]: c.get("price_list_id") for c in await db.customers.find(
+        {"id": {"$in": cust_ids}}, {"_id": 0, "id": 1, "price_list_id": 1}).to_list(len(cust_ids) or 1)}
+    pl_ids = list({p for p in custs.values() if p})
+    pl_req = {p["id"]: p.get("bill_amount_required", True) for p in await db.price_lists.find(
+        {"id": {"$in": pl_ids}}, {"_id": 0, "id": 1, "bill_amount_required": 1}).to_list(len(pl_ids) or 1)}
+    for r in rows:
+        r["bill_amount_required"] = bool(pl_req.get(custs.get(r.get("customer_id")), True))
     total = await db.dispatches.count_documents(q)
     grand_value = round(sum(float(r.get("total_value") or 0) for r in rows), 2)
     grand_pcs = sum(int(r.get("total_pcs") or 0) for r in rows)

@@ -58,3 +58,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - Backup page buttons wrap text (no overflow).
 - Login-session activity log: JWT carries `sid`; attestation + activity_logs store sid; /admin/activity-logs?session_id= filters by sid (legacy rows: same IP, until next login/token expiry).
 - Login Audit rows show a session summary line (e.g. '15 dispatches, 2 edits') from /admin/login-attestations activity_summary.
+- Ledger completeness respects party price list 'bill_amount_required' (same rule as Dispatch Report); /admin/dispatch-ledger rows include bill_amount_required.

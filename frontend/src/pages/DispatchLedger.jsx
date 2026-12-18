@@ -1065,7 +1065,7 @@ export default function DispatchLedger() {
                     const billMode = !!selectedParty?.bill_number_mode;
                     const hasBillNo = !!(raw.bill_number && String(raw.bill_number).trim());
                     const hasMarkReq = isLudhianaParty ? true : (billMode ? hasBillNo : hasPvt);
-                    const hasBill = Number(raw.total_value || 0) > 0;
+                    const hasBill = raw.bill_amount_required === false || Number(raw.total_value || 0) > 0;
                     const isComplete = isDispatch && hasGr && hasBags && hasMarkReq && hasBill;
                     const isIncompleteDispatch = isDispatch && !isComplete;
                     const rowClass = isDispatch
