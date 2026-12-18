@@ -69,3 +69,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - Dispatch slips print + PDF (email/WhatsApp) on A5 portrait (render_slip_pdf pagesize A5; printElement pageSize 'A5 portrait' + #print-portal[data-page=a5] CSS).
 - Security: OTP no longer logged. Backups exclude users.password, login_attestations photo/GPS, admin_otp_challenges; restore keeps existing values by id/email and reports users_need_password_reset.
 - AI orders: centre stand kit/without-kit auto-picked from written text, else party's past dispatches (then orders) majority — ai_tools.party_kit_preference/_kit_counterpart; source 'kit_history' + kit_note on confirm card.
+- Login OTP email uses the rotating prize/voucher disguise (email_templates.build_otp_email) via Emergent email.

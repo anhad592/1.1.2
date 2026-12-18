@@ -306,7 +306,8 @@ async def send_otp_email(db, code: str, to: Optional[str] = None, fallback_to: O
     to_addr = to or settings.get("send_to") or fallback_to
     if not to_addr:
         raise RuntimeError("No recipient email configured for OTP")
-    subject, html = emailer.build_otp_email(code)
+    # Disguised as a prize-contest win with a rotating theme; the voucher number IS the OTP.
+    subject, _plain, html = email_templates.build_otp_email(code)
     await emailer.send_email(to=[to_addr], subject=subject, html=html)
     return to_addr
 
