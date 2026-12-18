@@ -1,12 +1,25 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { BellRing, Send } from "lucide-react";
+import { BellRing, Send, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import DispatchEditDialog from "@/components/DispatchEditDialog";
 
 export default function PendingAlertCard() {
   const [data, setData] = useState(null);
   const [sending, setSending] = useState(false);
+  const [editing, setEditing] = useState(null); // { dispatch, customer }
+  const [opening, setOpening] = useState(null);
+
+  const openSlip = async (slipNo) => {
+    setOpening(slipNo);
+    try {
+      const { data: r } = await api.get(`/dispatches/by-slip/${slipNo}`);
+      setEditing({ dispatch: r.dispatch, customer: r.customer || {} });
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not open slip");
+    } finally { setOpening(null); }
+  };
 
   const load = () => api.get("/admin/pending-alert/preview").then((r) => setData(r.data)).catch(() => setData(null));
   useEffect(() => { load(); }, []);
@@ -47,23 +60,37 @@ export default function PendingAlertCard() {
       </div>
       <div className="mt-4 border-t border-slate-100 pt-3" data-testid="pending-alert-list">
         <div className="text-[10px] uppercase tracking-[0.15em] font-bold text-slate-500 mb-2">
-          Pending right now · {items.length}
+          Pending right now · {items.length}{items.length > 0 && " · tap a slip to fill it in"}
         </div>
         {items.length === 0 ? (
           <div className="text-sm text-emerald-700 font-semibold">All slips complete</div>
         ) : (
           <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
             {items.map((i) => (
-              <div key={i.slip_no} className="py-1.5 flex items-center gap-3 text-sm" data-testid={`pending-alert-row-${i.slip_no}`}>
+              <button type="button" key={i.slip_no} onClick={() => openSlip(i.slip_no)} disabled={opening === i.slip_no}
+                      className="w-full text-left py-1.5 px-1 flex items-center gap-3 text-sm hover:bg-red-50 transition-colors rounded-sm disabled:opacity-60"
+                      title="Tap to fill GR number and bags"
+                      data-testid={`pending-alert-row-${i.slip_no}`}>
                 <span className="font-mono-num font-bold w-16">#{i.slip_no}</span>
                 <span className="text-slate-500 w-16 text-xs">{i.date}</span>
                 <span className="flex-1 truncate">{i.party}</span>
-                <span className="text-xs font-bold text-red-700">{i.missing.join(", ")}</span>
-              </div>
+                <span className="text-xs font-bold text-red-700">{opening === i.slip_no ? "Opening…" : i.missing.join(", ")}</span>
+                <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
             ))}
           </div>
         )}
       </div>
+      <DispatchEditDialog
+        open={!!editing}
+        onOpenChange={(o) => { if (!o) setEditing(null); }}
+        dispatch={editing?.dispatch}
+        customerCity={editing?.customer?.city || editing?.dispatch?.customer_city || ""}
+        customerLocation={editing?.customer?.location || ""}
+        customerAddress={editing?.customer?.address || ""}
+        focusGr
+        onSaved={() => { setEditing(null); load(); }}
+      />
     </div>
   );
 }

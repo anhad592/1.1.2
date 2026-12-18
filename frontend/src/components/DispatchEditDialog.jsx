@@ -57,7 +57,7 @@ function todayInIST() {
  * admin-configured `edit_window_days`, non-admin users get a 403 and we
  * surface that as a toast.
  */
-export default function DispatchEditDialog({ open, onOpenChange, dispatch, customerCity = "", customerLocation = "", customerAddress = "", customerId = "", onSaved }) {
+export default function DispatchEditDialog({ open, onOpenChange, dispatch, customerCity = "", customerLocation = "", customerAddress = "", customerId = "", onSaved, focusGr = false }) {
   const _hay = `${customerCity} | ${customerLocation} | ${customerAddress}`.toLowerCase();
   const isLudhiana = /\bludhiana\b/.test(_hay);
   const _customerId = customerId || dispatch?.customer_id || null;
@@ -210,6 +210,7 @@ export default function DispatchEditDialog({ open, onOpenChange, dispatch, custo
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        onOpenAutoFocus={focusGr ? (e) => { e.preventDefault(); setTimeout(() => document.querySelector("[data-testid='dispatch-edit-gr']")?.focus(), 50); } : undefined}
         className="max-w-3xl"
         data-testid="dispatch-edit-dialog"
       >
@@ -300,6 +301,7 @@ export default function DispatchEditDialog({ open, onOpenChange, dispatch, custo
                   onChange={(e) => setGr(e.target.value)}
                   placeholder="e.g. 123456"
                   data-testid="dispatch-edit-gr"
+                  autoFocus={focusGr}
                   className="h-9 rounded-sm mt-0.5"
                 />
               </div>
