@@ -974,12 +974,6 @@ export default function Estimates() {
               </div>
             </div>
             <div className="text-right">
-              <div className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">
-                Date
-              </div>
-              <div className="text-sm font-mono font-bold text-slate-900">
-                {new Date(estimate.generated_at).toLocaleString("en-IN", { hour12: false })}
-              </div>
               {estimate.price_list_name && (
                 <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
                   <FileText className="w-3 h-3" /> {estimate.price_list_name}
