@@ -592,6 +592,7 @@ def create_token(user: Dict[str, Any]) -> str:
         "sub": user["id"],
         "email": user["email"],
         "role": user["role"],
+        "sid": str(uuid.uuid4()),  # one id per login session
         "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRES_HOURS),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALG)
@@ -5764,6 +5765,14 @@ def _is_mobile_ua(ua: str) -> bool:
     return bool(_MOBILE_UA_RE.search(ua))
 
 
+def _token_sid(request: Request) -> Optional[str]:
+    auth = request.headers.get("authorization", "")
+    try:
+        return jwt.decode(auth[7:], JWT_SECRET, algorithms=[JWT_ALG]).get("sid") if auth.lower().startswith("bearer ") else None
+    except jwt.PyJWTError:
+        return None
+
+
 @api_router.post("/auth/attestation")
 async def create_login_attestation(
     body: LoginAttestationIn,
@@ -5798,6 +5807,7 @@ async def create_login_attestation(
         "photo_skipped": bool(body.photo_skipped),
         "location_skipped": bool(body.location_skipped),
         "error": (body.error or "")[:500],
+        "sid": _token_sid(request),
         "created_at": now_iso(),
     }
     await db.login_attestations.insert_one(doc)
@@ -9969,6 +9979,7 @@ async def activity_log_middleware(request: Request, call_next):
             "success": response.status_code < 400,
             "ip": _client_ip(request),
             "blank_view": bool(user.get("blank_view")),
+            "sid": payload.get("sid"),
             "created_at": now_iso(),
         })
     except Exception as e:
@@ -9993,17 +10004,25 @@ async def list_activity_logs(
     if action in ("add", "edit", "delete"):
         q["action"] = action
     if session_id:  # only activity between this login and the user's next login
-        att = await _main_db.login_attestations.find_one({"id": session_id}, {"_id": 0, "user_id": 1, "created_at": 1})
+        att = await _main_db.login_attestations.find_one({"id": session_id}, {"_id": 0, "user_id": 1, "created_at": 1, "sid": 1, "ip": 1})
         if not att:
             raise HTTPException(status_code=404, detail="Login session not found")
         q["user_id"] = att["user_id"]
-        window: Dict[str, Any] = {"$gte": att["created_at"]}
-        nxt = await _main_db.login_attestations.find_one(
-            {"user_id": att["user_id"], "created_at": {"$gt": att["created_at"]}},
-            {"_id": 0, "created_at": 1}, sort=[("created_at", 1)])
-        if nxt:
-            window["$lt"] = nxt["created_at"]
-        q["created_at"] = window
+        if att.get("sid"):
+            q["sid"] = att["sid"]
+        else:  # older logins have no session id: same IP, until next login / token expiry
+            start = datetime.fromisoformat(att["created_at"])
+            window: Dict[str, Any] = {"$gte": att["created_at"],
+                                      "$lt": (start + timedelta(hours=JWT_EXPIRES_HOURS)).isoformat()}
+            nxt = await _main_db.login_attestations.find_one(
+                {"user_id": att["user_id"], "created_at": {"$gt": att["created_at"]}},
+                {"_id": 0, "created_at": 1}, sort=[("created_at", 1)])
+            if nxt and nxt["created_at"] < window["$lt"]:
+                window["$lt"] = nxt["created_at"]
+            q["created_at"] = window
+            q["sid"] = {"$exists": False}
+            if att.get("ip"):
+                q["ip"] = att["ip"]
     total = await _main_db.activity_logs.count_documents(q)
     items = await _main_db.activity_logs.find(q, {"_id": 0}).sort("created_at", -1) \
         .skip(max(0, int(skip))).limit(max(1, min(500, int(limit)))).to_list(500)
