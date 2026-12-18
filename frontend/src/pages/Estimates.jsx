@@ -62,6 +62,7 @@ export default function Estimates() {
   const { state: confirmState, confirm, close: closeConfirm } = useConfirm();
   const [view, setView] = useState("new");        // "new" | "records"
   const [savedNo, setSavedNo] = useState(null);    // estimate_no once persisted
+  const [editing, setEditing] = useState(null);    // { id, estimate_no, order_id } while editing a saved estimate
   const [records, setRecords] = useState([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordSearch, setRecordSearch] = useState("");
@@ -97,6 +98,33 @@ export default function Estimates() {
       const { data } = await api.get(`/estimates/${id}`);
       setEstimate({ ...data, generated_at: data.generated_at || data.created_at });
       setSavedNo(data.estimate_no);
+      setView("new");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not open estimate");
+    }
+  };
+
+  const editRecord = async (id) => {
+    try {
+      const { data } = await api.get(`/estimates/${id}`);
+      const cust = allCustomers.find((c) => c.id === data.customer_id) || { ...(data.customer || {}), id: data.customer_id };
+      setSelectedCustomer(cust);
+      setCustomerQuery(cust.name || data.customer_name || "");
+      setRows((data.lines || []).filter((l) => l.item_id).map((l) => ({
+        item_id: l.item_id,
+        item_name: l.item_name || "",
+        product_name: l.product_name || "",
+        quantity: String(l.quantity ?? ""),
+        price: l.price_override ? String(l.net_unit_price ?? "") : "",
+      })).concat([{ ...EMPTY_ROW }]));
+      setBillAmount(Number(data.bill_amount || data.totals?.bill_amount || 0) > 0 ? String(data.bill_amount || data.totals.bill_amount) : "");
+      const override = data.price_list_id_override
+        || (data.price_list_id && data.price_list_id !== cust.price_list_id ? data.price_list_id : "");
+      setPriceListOverride(override || "");
+      setEstimate(null);
+      setSavedNo(null);
+      setEditing({ id: data.id, estimate_no: data.estimate_no, order_id: data.order_id });
       setView("new");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
@@ -213,15 +241,19 @@ export default function Estimates() {
     try {
       // Generating an estimate persists it and assigns a unique estimate
       // number in one step — there is no separate save action.
-      const { data } = await api.post("/estimates", {
+      const body = {
         customer_id: selectedCustomer.id,
         items,
         bill_amount: Number(billAmount || 0),
         price_list_id_override: priceListOverride || null,
-      });
-      setEstimate({ ...data, generated_at: data.created_at });
+      };
+      const { data } = editing
+        ? await api.put(`/estimates/${editing.id}`, body)
+        : await api.post("/estimates", body);
+      setEstimate({ ...data, generated_at: data.updated_at || data.created_at });
       setSavedNo(data.estimate_no);
-      toast.success(`Estimate #${data.estimate_no} saved`);
+      toast.success(editing ? `Estimate #${data.estimate_no} updated` : `Estimate #${data.estimate_no} saved`);
+      setEditing(null);
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Failed to generate estimate");
     } finally {
@@ -230,6 +262,7 @@ export default function Estimates() {
   };
 
   const resetAll = () => {
+    setEditing(null);
     setRows([{ ...EMPTY_ROW }]);
     setBillAmount("");
     setPriceListOverride("");
@@ -469,6 +502,15 @@ export default function Estimates() {
                           <Button
                             size="sm"
                             variant="outline"
+                            onClick={() => editRecord(r.id)}
+                            data-testid={`estimate-record-edit-${r.estimate_no}`}
+                            className="h-8 rounded-sm border-[#E65100]/40 text-[#E65100] hover:bg-orange-50"
+                          >
+                            <PencilLine className="w-3.5 h-3.5 mr-1" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => viewRecord(r.id)}
                             data-testid={`estimate-record-view-${r.estimate_no}`}
                             className="h-8 rounded-sm"
@@ -501,6 +543,18 @@ export default function Estimates() {
       {view === "new" && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 print:hidden">
         <div className="lg:col-span-12 bg-white border border-slate-200 rounded-sm p-5 space-y-4">
+          {editing && (
+            <div className="flex items-center justify-between gap-3 flex-wrap bg-orange-50 border-l-4 border-[#E65100] px-4 py-2.5 rounded-sm" data-testid="estimate-editing-banner">
+              <div className="text-sm text-slate-800">
+                <PencilLine className="w-4 h-4 inline mr-1.5 text-[#E65100]" />
+                Editing <b>Estimate #{editing.estimate_no}</b> — the number stays the same.
+                {editing.order_id && <span className="block text-xs text-amber-700 mt-0.5">Already converted to an order — changes here do not change that order.</span>}
+              </div>
+              <Button variant="outline" size="sm" onClick={resetAll} className="h-8 rounded-sm" data-testid="estimate-edit-cancel-btn">
+                Cancel edit
+              </Button>
+            </div>
+          )}
           {/* Customer picker */}
           <div>
             <Label className="text-xs font-bold uppercase tracking-wider text-slate-700">
@@ -877,7 +931,7 @@ export default function Estimates() {
                 className="w-full bg-[#E65100] hover:bg-[#CC4800] text-white rounded-sm h-11 px-6 font-bold"
               >
                 <Calculator className="w-4 h-4 mr-1.5" />
-                {busy ? "Computing…" : "Generate estimate"}
+                {busy ? "Saving…" : editing ? `Update estimate #${editing.estimate_no}` : "Generate estimate"}
               </Button>
             </div>
           </div>

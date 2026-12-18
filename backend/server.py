@@ -4219,6 +4219,7 @@ async def save_estimate(body: EstimateIn, user=Depends(get_current_user)):
         "lines": payload["lines"],
         "totals": payload["totals"],
         "bill_amount": payload["totals"].get("bill_amount", 0),
+        "price_list_id_override": body.price_list_id_override or None,
         "created_at": now_iso(),
         "created_by": user.get("email"),
     }
@@ -4308,6 +4309,30 @@ async def get_estimate(eid: str, user=Depends(get_current_user)):
     # slip renderer can be reused verbatim.
     doc["generated_at"] = doc.get("created_at")
     return doc
+
+
+@api_router.put("/estimates/{eid}")
+async def update_estimate(eid: str, body: EstimateIn, user=Depends(get_current_user)):
+    """Edit a saved estimate in place — same number, re-priced lines."""
+    existing = await db.estimates.find_one({"id": eid}, {"_id": 0})
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Estimate not found")
+    payload = await _compute_estimate(body)
+    upd = {
+        "customer_id": body.customer_id,
+        "customer_name": payload["customer"].get("name") or "",
+        "customer": payload["customer"],
+        "price_list_id": payload.get("price_list_id"),
+        "price_list_name": payload.get("price_list_name"),
+        "price_list_id_override": body.price_list_id_override or None,
+        "lines": payload["lines"],
+        "totals": payload["totals"],
+        "bill_amount": payload["totals"].get("bill_amount", 0),
+        "updated_at": now_iso(),
+        "updated_by": user.get("email"),
+    }
+    await db.estimates.update_one({"id": eid}, {"$set": upd})
+    return {**existing, **upd}
 
 
 @api_router.delete("/estimates/{eid}")
