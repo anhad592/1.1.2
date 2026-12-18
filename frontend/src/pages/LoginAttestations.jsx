@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import ActivityLogDialog from "@/components/ActivityLogDialog";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { ShieldCheck, MapPin, RefreshCcw, X, Camera, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ShieldCheck, MapPin, RefreshCcw, X, Camera, CheckCircle2, AlertTriangle, Activity } from "lucide-react";
 
 const PAGE = 50;
 const BACKEND = process.env.REACT_APP_BACKEND_URL || "";
@@ -22,6 +22,20 @@ function mapsLink(lat, lng) {
   if (lat == null || lng == null) return null;
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }
+
+function SessionSummary({ s, id }) {
+  const has = s?.total > 0;
+  return (
+    <div
+      className={`mt-1 inline-flex items-center gap-1 text-[11px] font-semibold ${has ? "text-slate-700" : "text-slate-400 italic font-normal"}`}
+      data-testid={`attestation-summary-${id}`}
+    >
+      <Activity className="w-3 h-3 shrink-0" />
+      {has ? s.line : "No changes this session"}
+    </div>
+  );
+}
+
 
 export default function LoginAttestations() {
   const { t } = useTranslation();
@@ -96,6 +110,7 @@ export default function LoginAttestations() {
               <div className="min-w-0">
                 <div className="font-bold text-slate-900 truncate">{r.user_name || r.username}</div>
                 <div className="text-[11px] text-slate-500 truncate">{r.user_email}</div>
+                <SessionSummary s={r.activity_summary} id={r.id} />
               </div>
               <div className="font-mono-num text-[11px] text-slate-600 whitespace-nowrap shrink-0">{fmtDate(r.created_at)}</div>
             </div>
@@ -160,6 +175,7 @@ export default function LoginAttestations() {
                 <td className="px-4 py-2">
                   <div className="font-bold text-slate-800">{r.user_name || r.username}</div>
                   <div className="text-[11px] text-slate-500">{r.user_email}</div>
+                  <SessionSummary s={r.activity_summary} id={r.id} />
                 </td>
                 <td className="px-4 py-2 font-mono-num text-xs">
                   <button

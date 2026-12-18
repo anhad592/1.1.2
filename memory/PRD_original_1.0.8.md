@@ -57,3 +57,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - Daily backup always includes AI learnings (ai_memory, ai_item_aliases, ai_chat_sessions, ai_chat_messages); counts in manifest + last_run_message. Backup/scheduler always use main DB.
 - Backup page buttons wrap text (no overflow).
 - Login-session activity log: JWT carries `sid`; attestation + activity_logs store sid; /admin/activity-logs?session_id= filters by sid (legacy rows: same IP, until next login/token expiry).
+- Login Audit rows show a session summary line (e.g. '15 dispatches, 2 edits') from /admin/login-attestations activity_summary.

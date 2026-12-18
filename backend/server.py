@@ -5814,6 +5814,60 @@ async def create_login_attestation(
     return {"id": doc["id"], "stored": True, "has_photo": doc["has_photo"]}
 
 
+async def _session_activity_query(att: Dict[str, Any]) -> Dict[str, Any]:
+    """Mongo filter for activity done in one login session (by sid; legacy rows: same IP + time window)."""
+    q: Dict[str, Any] = {"user_id": att["user_id"]}
+    if att.get("sid"):
+        q["sid"] = att["sid"]
+        return q
+    start = datetime.fromisoformat(att["created_at"])
+    window: Dict[str, Any] = {"$gte": att["created_at"],
+                              "$lt": (start + timedelta(hours=JWT_EXPIRES_HOURS)).isoformat()}
+    nxt = await _main_db.login_attestations.find_one(
+        {"user_id": att["user_id"], "created_at": {"$gt": att["created_at"]}},
+        {"_id": 0, "created_at": 1}, sort=[("created_at", 1)])
+    if nxt and nxt["created_at"] < window["$lt"]:
+        window["$lt"] = nxt["created_at"]
+    q["created_at"] = window
+    q["sid"] = {"$exists": False}
+    if att.get("ip"):
+        q["ip"] = att["ip"]
+    return q
+
+
+_MODULE_PLURAL = {"dispatch": "dispatch", "dispatches": "dispatch", "orders": "order", "customers": "customer",
+                  "products": "product", "payments": "payment", "estimates": "estimate", "items": "item",
+                  "admin": "admin change", "settings": "settings change", "ai-learning": "AI learning change",
+                  "transport": "transport", "transports": "transport", "price-lists": "price list", "users": "user"}
+
+
+def _plural(n: int, word: str) -> str:
+    if n == 1:
+        return f"1 {word}"
+    return f"{n} {word}es" if word.endswith(("s", "sh", "ch", "x")) else f"{n} {word}s"
+
+
+async def _session_summary(att: Dict[str, Any]) -> Dict[str, Any]:
+    q = await _session_activity_query(att)
+    q["blank_view"] = {"$ne": True}
+    rows = await _main_db.activity_logs.aggregate([
+        {"$match": q}, {"$group": {"_id": {"a": "$action", "m": "$module"}, "n": {"$sum": 1}}}]).to_list(200)
+    labels: Dict[str, int] = {}
+    for r in rows:
+        if r["_id"]["a"] == "add":
+            m = r["_id"]["m"] or "record"
+            lbl = _MODULE_PLURAL.get(m, m.replace("-", " ").replace("_", " ").rstrip("s") or m)
+            labels[lbl] = labels.get(lbl, 0) + r["n"]
+    edits = sum(r["n"] for r in rows if r["_id"]["a"] == "edit")
+    dels = sum(r["n"] for r in rows if r["_id"]["a"] == "delete")
+    parts = [_plural(n, lbl) for lbl, n in sorted(labels.items(), key=lambda x: -x[1])]
+    if edits:
+        parts.append(_plural(edits, "edit"))
+    if dels:
+        parts.append(_plural(dels, "delete"))
+    return {"total": sum(r["n"] for r in rows), "line": ", ".join(parts)}
+
+
 @api_router.get("/admin/login-attestations")
 async def list_login_attestations(
     limit: int = 50,
@@ -5838,6 +5892,8 @@ async def list_login_attestations(
     )
     rows = await cursor.to_list(length=200)
     total = await db.login_attestations.count_documents(q)
+    for r in rows:
+        r["activity_summary"] = await _session_summary(r)
     return {"total": total, "items": rows}
 
 
@@ -10007,22 +10063,7 @@ async def list_activity_logs(
         att = await _main_db.login_attestations.find_one({"id": session_id}, {"_id": 0, "user_id": 1, "created_at": 1, "sid": 1, "ip": 1})
         if not att:
             raise HTTPException(status_code=404, detail="Login session not found")
-        q["user_id"] = att["user_id"]
-        if att.get("sid"):
-            q["sid"] = att["sid"]
-        else:  # older logins have no session id: same IP, until next login / token expiry
-            start = datetime.fromisoformat(att["created_at"])
-            window: Dict[str, Any] = {"$gte": att["created_at"],
-                                      "$lt": (start + timedelta(hours=JWT_EXPIRES_HOURS)).isoformat()}
-            nxt = await _main_db.login_attestations.find_one(
-                {"user_id": att["user_id"], "created_at": {"$gt": att["created_at"]}},
-                {"_id": 0, "created_at": 1}, sort=[("created_at", 1)])
-            if nxt and nxt["created_at"] < window["$lt"]:
-                window["$lt"] = nxt["created_at"]
-            q["created_at"] = window
-            q["sid"] = {"$exists": False}
-            if att.get("ip"):
-                q["ip"] = att["ip"]
+        q.update(await _session_activity_query(att))
     total = await _main_db.activity_logs.count_documents(q)
     items = await _main_db.activity_logs.find(q, {"_id": 0}).sort("created_at", -1) \
         .skip(max(0, int(skip))).limit(max(1, min(500, int(limit)))).to_list(500)
