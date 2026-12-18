@@ -9980,6 +9980,7 @@ async def activity_log_middleware(request: Request, call_next):
 async def list_activity_logs(
     user_id: Optional[str] = None,
     action: Optional[str] = None,
+    session_id: Optional[str] = None,
     limit: int = 100,
     skip: int = 0,
     admin=Depends(require_admin),
@@ -9991,6 +9992,18 @@ async def list_activity_logs(
         q["user_id"] = user_id
     if action in ("add", "edit", "delete"):
         q["action"] = action
+    if session_id:  # only activity between this login and the user's next login
+        att = await _main_db.login_attestations.find_one({"id": session_id}, {"_id": 0, "user_id": 1, "created_at": 1})
+        if not att:
+            raise HTTPException(status_code=404, detail="Login session not found")
+        q["user_id"] = att["user_id"]
+        window: Dict[str, Any] = {"$gte": att["created_at"]}
+        nxt = await _main_db.login_attestations.find_one(
+            {"user_id": att["user_id"], "created_at": {"$gt": att["created_at"]}},
+            {"_id": 0, "created_at": 1}, sort=[("created_at", 1)])
+        if nxt:
+            window["$lt"] = nxt["created_at"]
+        q["created_at"] = window
     total = await _main_db.activity_logs.count_documents(q)
     items = await _main_db.activity_logs.find(q, {"_id": 0}).sort("created_at", -1) \
         .skip(max(0, int(skip))).limit(max(1, min(500, int(limit)))).to_list(500)

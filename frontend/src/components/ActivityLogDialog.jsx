@@ -64,7 +64,7 @@ export default function ActivityLogDialog({ user, onClose }) {
     setLoading(true);
     try {
       const { data } = await api.get("/admin/activity-logs", {
-        params: { user_id: user.user_id, action: action || undefined, limit: 300 },
+        params: { session_id: user.id || undefined, user_id: user.id ? undefined : user.user_id, action: action || undefined, limit: 300 },
       });
       setItems(data.items || []);
       setTotal(data.total || 0);
@@ -72,7 +72,7 @@ export default function ActivityLogDialog({ user, onClose }) {
     finally { setLoading(false); }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [user?.user_id, action]);
+  useEffect(() => { load(); }, [user?.id, user?.user_id, action]);
 
   return (
     <Dialog open={!!user} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -80,7 +80,7 @@ export default function ActivityLogDialog({ user, onClose }) {
         <DialogHeader>
           <DialogTitle className="font-heading">Activity log · {user?.user_name || user?.username}</DialogTitle>
           <DialogDescription>
-            Every add, edit and delete by {user?.user_email || "this user"} — newest first ({total} total).
+            {user?.id ? "Adds, edits and deletes during this login session" : `Every add, edit and delete by ${user?.user_email || "this user"}`} — newest first ({total} total).
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2">
