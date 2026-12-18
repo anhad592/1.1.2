@@ -18,7 +18,7 @@ import NotificationCenter from "@/components/NotificationCenter";
 const NAV = [
   { to: "/", key: "dashboard", icon: LayoutDashboard, end: true, testid: "nav-dashboard" },
   { to: "/orders/new", key: "newOrder", icon: Plus, testid: "nav-new-order", showKeys: ["newOrder", "orders"] },
-  { to: "/orders", key: "orders", icon: ClipboardList, testid: "nav-orders" },
+  { to: "/orders", key: "orders", icon: ClipboardList, end: true, testid: "nav-orders" },
   { to: "/dispatch", key: "dispatch", icon: PackageCheck, testid: "nav-dispatch" },
   { to: "/purchase-center", key: "purchaseCenter", icon: FileText, testid: "nav-purchase-center", adminOnly: true },
   // Combined Ledger entry: Customer + Vendor ledgers (tabs inside the page).
