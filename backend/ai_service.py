@@ -612,6 +612,13 @@ async def agent_stream(
     if confirm_action_id:
         pending = await _pending_pop(db, confirm_action_id, user_id)
         if not pending:
+            done = await db.ai_action_results.find_one(
+                {"id": confirm_action_id, "user_id": user_id}, {"_id": 0})
+            if done:  # a retry of something that already went through
+                yield {"type": "tool_result", "tool": done["tool"], "result": done["result"]}
+                yield {"type": "reply_delta", "text": "Already done — this was saved on your earlier confirm."}
+                yield {"type": "done", "assistant_message_id": None}
+                return
             yield {"type": "error", "message":
                    "This action is no longer pending. Please try again."}
             return
@@ -663,6 +670,12 @@ async def agent_stream(
         yield {"type": "tool_call", "tool": tool, "args": args}
         result = await _tools.execute_tool(db, tool, args, user=user)
         yield {"type": "tool_result", "tool": tool, "result": result}
+        if not (isinstance(result, dict) and result.get("ok") is False):
+            await db.ai_action_results.update_one(
+                {"id": confirm_action_id},
+                {"$set": {"id": confirm_action_id, "user_id": user_id, "tool": tool,
+                          "result": json.loads(json.dumps(result, default=str)),
+                          "created_at": datetime.now(timezone.utc).isoformat()}}, upsert=True)
         if isinstance(result, dict) and result.get("ok") is False:
             # Failed (e.g. validation) — keep the action so the user can fix & confirm again.
             await _pending_put(db, confirm_action_id, {**pending, "args": args})

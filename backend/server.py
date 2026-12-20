@@ -10210,6 +10210,7 @@ _PERF_INDEXES = {
     "notifications": ["user_id"],
     "login_attestations": ["user_id", "created_at"],
     "ai_pending_actions": ["id"],
+    "ai_action_results": ["id"],
     "order_activity": ["order_id"],
     "ai_item_aliases": ["customer_id", "written_norm"],
     "ai_memory": ["customer_id", "created_at"],

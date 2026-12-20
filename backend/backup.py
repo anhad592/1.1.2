@@ -54,7 +54,7 @@ DEFAULT_BACKUP_SETTINGS = {
 PROTECTED_COLLECTIONS = {"app_backup_settings"}
 # AI auto-learned data — always included in every backup, even when empty.
 # Never exported: password hashes, login photos + GPS, live OTP challenges.
-SKIP_ON_DUMP = {"admin_otp_challenges", "ai_pending_actions"}
+SKIP_ON_DUMP = {"admin_otp_challenges", "ai_pending_actions", "ai_action_results"}
 SENSITIVE_FIELDS = {
     "users": ("password",),
     "login_attestations": ("photo_b64", "latitude", "longitude", "accuracy_meters"),

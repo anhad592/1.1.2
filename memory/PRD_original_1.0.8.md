@@ -74,3 +74,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - AI confirm card: change Party (search /customers/search) and Order date before confirming; sent as customer_override/order_date_override; tool_create_order accepts customer_id.
 - AI order lines: part-type (category) detected first from written text (item_category), item must match category else re-matched within category (_best_in_category) or left unresolved; source 'category_match'.
 - AI chat: gateway/HTML errors shown as friendly message; if Confirm never reached server, the confirm card (with edits) is restored for retry. Backend _redact hides HTML error bodies.
+- AI confirm: auto-retry up to 4x on gateway errors; completed actions stored in ai_action_results so a repeated confirm returns 'Already done' instead of error/duplicate.

@@ -403,7 +403,7 @@ export default function AIChatbot() {
   };
 
   // ---- Core: talk to /api/ai/chat/stream --------------------------
-  const streamRequest = async (payload) => {
+  const streamRequest = async (payload, { quietRetry = false } = {}) => {
     const token = localStorage.getItem("foms_token");
     const controller = new AbortController();
     abortRef.current = controller;
@@ -413,6 +413,7 @@ export default function AIChatbot() {
     let assistantText = "";
     let sawConfirm = false;
     let notReached = false; // request never got a real answer from our server
+    let sawAny = false;
 
     try {
       const resp = await fetch(`${BACKEND_URL}/api/ai/chat/stream`, {
@@ -435,6 +436,7 @@ export default function AIChatbot() {
         }
         throw new Error(typeof detail === "string" ? detail : `Error ${resp.status}`);
       }
+      sawAny = true;
       const reader = resp.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let buffer = "";
@@ -494,8 +496,8 @@ export default function AIChatbot() {
         }
       }
     } catch (e) {
-      if (e instanceof TypeError) notReached = true; // network failure before any reply
-      if (e.name !== "AbortError") toast.error(String(e.message || e));
+      if (e instanceof TypeError && !sawAny) notReached = true; // network failure before any reply
+      if (e.name !== "AbortError" && !(quietRetry && notReached)) toast.error(String(e.message || e));
     } finally {
       setStreaming(false);
       abortRef.current = null;
@@ -568,7 +570,7 @@ export default function AIChatbot() {
         created_at: new Date().toISOString(),
       },
     ]);
-    const res = await streamRequest({
+    const confirmPayload = {
       session_id: activeSessionId,
       message: `Confirmed: ${p.intent}`,
       confirm_action_id: p.action_id,
@@ -576,7 +578,18 @@ export default function AIChatbot() {
       ...(dateOv ? { order_date_override: dateOv } : {}),
       ...(Object.keys(overrides).length ? { item_overrides: overrides } : {}),
       ...(Object.keys(qtys).length ? { qty_overrides: qtys } : {}),
-    });
+    };
+    let res = { notReached: true, sawConfirm: false };
+    // Gateway hiccups (server restarting) never reach the backend — safe to retry the same action.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (attempt > 0) {
+        toast.message(`Reconnecting… (try ${attempt + 1} of 4)`, { id: "ai-confirm-retry" });
+        await new Promise((r) => setTimeout(r, 2500 * attempt));
+      }
+      res = await streamRequest(confirmPayload, { quietRetry: attempt < 3 });
+      if (!res.notReached) break;
+    }
+    toast.dismiss("ai-confirm-retry");
     if (res.notReached && !res.sawConfirm) {
       // Server never answered — the action is still waiting; bring the card back with all edits.
       setPendingConfirm(p);
