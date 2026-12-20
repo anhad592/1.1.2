@@ -19,7 +19,7 @@ import json
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from emergentintegrations.llm.chat import (
@@ -349,7 +349,28 @@ import ai_tools as _tools
 
 # In-memory registry of pending write actions awaiting user confirmation.
 # Keyed by action_id → {user_id, tool, args, created_at}
-_PENDING: Dict[str, Dict[str, Any]] = {}
+# Pending write actions live in Mongo so a backend restart / reload between
+# "Ready to…" and Confirm doesn't lose them. Expire after a day.
+_PENDING_TTL_HOURS = 24
+
+
+async def _pending_put(db, action_id: str, data: Dict[str, Any]) -> None:
+    await db.ai_pending_actions.update_one(
+        {"id": action_id}, {"$set": {**data, "id": action_id}}, upsert=True)
+
+
+async def _pending_pop(db, action_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+    doc = await db.ai_pending_actions.find_one_and_delete(
+        {"id": action_id, "user_id": user_id}, projection={"_id": 0})
+    if not doc:
+        return None
+    try:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(doc.get("created_at"))
+        if age > timedelta(hours=_PENDING_TTL_HOURS):
+            return None
+    except (TypeError, ValueError):
+        pass
+    return doc
 
 
 def _tool_specs_prompt() -> str:
@@ -584,8 +605,8 @@ async def agent_stream(
 
     # ---- Confirmation continuation? ----
     if confirm_action_id:
-        pending = _PENDING.pop(confirm_action_id, None)
-        if not pending or pending.get("user_id") != user_id:
+        pending = await _pending_pop(db, confirm_action_id, user_id)
+        if not pending:
             yield {"type": "error", "message":
                    "This action is no longer pending. Please try again."}
             return
@@ -618,7 +639,6 @@ async def agent_stream(
                     items[i]["item_id"], items[i]["corrected"] = iid, True
             items = [r for r in items if not r.get("_removed")]
             if not items:
-                _PENDING.pop(confirm_action_id, None)
                 txt = "All items were removed, so no order was created."
                 yield {"type": "reply_delta", "text": txt}
                 msg = await _save_message(db, session_id, "assistant", txt)
@@ -631,6 +651,12 @@ async def agent_stream(
         yield {"type": "tool_call", "tool": tool, "args": args}
         result = await _tools.execute_tool(db, tool, args, user=user)
         yield {"type": "tool_result", "tool": tool, "result": result}
+        if isinstance(result, dict) and result.get("ok") is False:
+            # Failed (e.g. validation) — keep the action so the user can fix & confirm again.
+            await _pending_put(db, confirm_action_id, {**pending, "args": args})
+            preview = await _tools.preview_create_order(db, args) if tool == "create_order" else None
+            yield {"type": "confirm", "action_id": confirm_action_id, "tool": tool, "args": args,
+                   "intent": _tools.human_intent(tool, args), "preview": preview}
         # Stream natural language reply
         collected: List[str] = []
         try:
@@ -700,7 +726,7 @@ async def agent_stream(
         # ---- Write → require confirmation ----
         if _tools.needs_confirm(tool, args):
             action_id = str(uuid.uuid4())
-            _PENDING[action_id] = {
+            pending_doc = {
                 "user_id": user_id,
                 "tool": tool,
                 "args": args,
@@ -715,7 +741,8 @@ async def agent_stream(
                         {"written_as": r["written_as"], "item_name": r["item_name"] or r["written_as"],
                          "item_id": r["item_id"], "quantity": r["quantity"], "variant": r["variant"],
                          "description": r["description"]} for r in preview["rows"]]}
-                    _PENDING[action_id]["args"] = args
+                    pending_doc["args"] = args
+            await _pending_put(db, action_id, pending_doc)
             intent = _tools.human_intent(tool, args)
             pending_note = f"⚙️  Ready to: {intent}. Please confirm."
             yield {"type": "confirm", "action_id": action_id,
@@ -749,9 +776,5 @@ async def agent_stream(
     yield {"type": "done", "assistant_message_id": msg["id"]}
 
 
-async def cancel_pending(action_id: str, user_id: str) -> bool:
-    p = _PENDING.get(action_id)
-    if not p or p.get("user_id") != user_id:
-        return False
-    _PENDING.pop(action_id, None)
-    return True
+async def cancel_pending(db, action_id: str, user_id: str) -> bool:
+    return await _pending_pop(db, action_id, user_id) is not None

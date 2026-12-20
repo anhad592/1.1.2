@@ -8672,7 +8672,7 @@ async def ai_chat_cancel(
     user: Dict[str, Any] = Depends(get_current_user),
 ):
     user_id = str(user.get("id") or user.get("email") or "anon")
-    ok = await _ai.cancel_pending(body.action_id, user_id)
+    ok = await _ai.cancel_pending(db, body.action_id, user_id)
     return {"ok": ok}
 
 
@@ -10205,6 +10205,7 @@ _PERF_INDEXES = {
     "transports": ["id"],
     "notifications": ["user_id"],
     "login_attestations": ["user_id", "created_at"],
+    "ai_pending_actions": ["id"],
     "order_activity": ["order_id"],
     "ai_item_aliases": ["customer_id", "written_norm"],
     "ai_memory": ["customer_id", "created_at"],
