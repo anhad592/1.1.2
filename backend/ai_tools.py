@@ -689,7 +689,8 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
 
 async def preview_create_order(db, args: Dict[str, Any]) -> Dict[str, Any]:
     """Resolve before confirmation so the user can review / correct items."""
-    cust = await _fuzzy_find_customer(db, args.get("party_name") or "")
+    cust = (await db.customers.find_one({"id": args["customer_id"]}, {"_id": 0}) if args.get("customer_id") else None) \
+        or await _fuzzy_find_customer(db, args.get("party_name") or "")
     if not cust:
         return {"party": None, "rows": []}
     rows = await resolve_order_rows(db, cust, args.get("items") or [])
@@ -725,11 +726,14 @@ async def tool_create_order(
     db, party_name: str, items: List[Dict[str, Any]],
     notes: str = "", user: Optional[Dict[str, Any]] = None,
     order_date: Optional[str] = None, delivery_date: Optional[str] = None,
+    customer_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """items: list of {item_name, quantity, written_as?, item_id?, variant?}"""
+    """items: list of {item_name, quantity, written_as?, item_id?, variant?}
+    customer_id (set when the user picks the party on the confirm card) wins over party_name."""
     if not items:
         return {"ok": False, "message": "No items provided"}
-    cust = await _fuzzy_find_customer(db, party_name)
+    cust = (await db.customers.find_one({"id": customer_id}, {"_id": 0}) if customer_id else None) \
+        or await _fuzzy_find_customer(db, party_name)
     if not cust:
         return {"ok": False, "message": f"No customer matches '{party_name}'."}
     rows = await resolve_order_rows(db, cust, items)

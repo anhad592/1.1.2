@@ -71,3 +71,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - AI orders: centre stand kit/without-kit auto-picked from written text, else party's past dispatches (then orders) majority — ai_tools.party_kit_preference/_kit_counterpart; source 'kit_history' + kit_note on confirm card.
 - Login OTP email uses the rotating prize/voucher disguise (email_templates.build_otp_email) via Emergent email.
 - AI pending confirm actions persisted in Mongo (ai_pending_actions, 24h TTL) instead of memory — fixes 'This action is no longer pending' after backend restart; failed executions re-offer the confirm card.
+- AI confirm card: change Party (search /customers/search) and Order date before confirming; sent as customer_override/order_date_override; tool_create_order accepts customer_id.

@@ -39,6 +39,61 @@ const SOURCE_LABEL = {
 
 /** One order line on the confirm banner: what the party wrote → item the AI
  *  chose, with a "Change" search so the user can correct it (AI learns). */
+function PartyPicker({ value, onPick }) {
+  const [editing, setEditing] = useState(false);
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState([]);
+  useEffect(() => {
+    if (!editing || q.trim().length < 2) {
+      setResults([]);
+      return undefined;
+    }
+    const h = setTimeout(async () => {
+      try {
+        const { data } = await api.get("/customers/search", { params: { q: q.trim() } });
+        setResults((Array.isArray(data) ? data : data.items || []).slice(0, 8));
+      } catch (_) {
+        setResults([]);
+      }
+    }, 250);
+    return () => clearTimeout(h);
+  }, [q, editing]);
+  if (!editing) {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-bold text-slate-900 truncate" data-testid="ai-order-party-name">{value}</span>
+        <button type="button" onClick={() => setEditing(true)}
+                className="text-[11px] font-semibold text-blue-700 hover:underline shrink-0"
+                data-testid="ai-order-party-change-btn">Change</button>
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      <div className="flex items-center gap-1.5">
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search party…"
+               className="flex-1 h-7 px-2 text-xs border border-slate-300 rounded-sm focus:outline-none focus:border-blue-500"
+               data-testid="ai-order-party-search" />
+        <button type="button" onClick={() => { setEditing(false); setQ(""); }}
+                className="text-[11px] text-slate-500 hover:underline" data-testid="ai-order-party-cancel-btn">Cancel</button>
+      </div>
+      {results.length > 0 && (
+        <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-sm shadow-lg max-h-48 overflow-y-auto">
+          {results.map((c) => (
+            <button type="button" key={c.id}
+                    onClick={() => { onPick({ id: c.id, name: c.name }); setEditing(false); setQ(""); }}
+                    className="block w-full text-left px-2 py-1.5 text-xs hover:bg-blue-50"
+                    data-testid={`ai-order-party-option-${c.id}`}>
+              <span className="font-semibold">{c.name}</span>
+              {c.city && <span className="text-slate-500"> · {c.city}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove, onUndo, qty, onQty }) {
   const [editing, setEditing] = useState(false);
   const [q, setQ] = useState("");
@@ -233,6 +288,8 @@ export default function AIChatbot() {
   const [itemOverrides, setItemOverrides] = useState({}); // row index -> {item_id,item_name}
   const [removedRows, setRemovedRows] = useState({}); // row index -> true
   const [qtyEdits, setQtyEdits] = useState({}); // row index -> typed qty (string)
+  const [partyEdit, setPartyEdit] = useState(null); // { id, name } picked on the confirm card
+  const [dateEdit, setDateEdit] = useState(""); // YYYY-MM-DD picked on the confirm card
   const [attachedImage, setAttachedImage] = useState(null); // data URL
   const fileRef = useRef(null);
 
@@ -397,6 +454,8 @@ export default function AIChatbot() {
               setItemOverrides({});
               setRemovedRows({});
               setQtyEdits({});
+              setPartyEdit(null);
+              setDateEdit("");
               setPendingConfirm({
                 action_id: evt.action_id,
                 tool: evt.tool,
@@ -470,6 +529,10 @@ export default function AIChatbot() {
   const confirmPending = async () => {
     if (!pendingConfirm || streaming) return;
     const p = pendingConfirm;
+    const partyOv = partyEdit && partyEdit.id !== p.preview?.customer_id ? partyEdit : null;
+    const dateOv = dateEdit && dateEdit !== (p.preview?.order_date || "") ? dateEdit : null;
+    setPartyEdit(null);
+    setDateEdit("");
     const overrides = Object.fromEntries(
       Object.entries(itemOverrides).map(([k, v]) => [k, v.item_id]),
     );
@@ -490,7 +553,7 @@ export default function AIChatbot() {
       {
         id: `u-${Date.now()}`,
         role: "user",
-        content: `Confirmed: ${p.intent}`,
+        content: `Confirmed: ${p.intent}${partyOv ? ` · party: ${partyOv.name}` : ""}${dateOv ? ` · date: ${dateOv.split("-").reverse().join("/")}` : ""}`,
         created_at: new Date().toISOString(),
       },
     ]);
@@ -498,6 +561,8 @@ export default function AIChatbot() {
       session_id: activeSessionId,
       message: `Confirmed: ${p.intent}`,
       confirm_action_id: p.action_id,
+      ...(partyOv ? { customer_override: partyOv.id } : {}),
+      ...(dateOv ? { order_date_override: dateOv } : {}),
       ...(Object.keys(overrides).length ? { item_overrides: overrides } : {}),
       ...(Object.keys(qtys).length ? { qty_overrides: qtys } : {}),
     });
@@ -507,6 +572,8 @@ export default function AIChatbot() {
     if (!pendingConfirm) return;
     const aid = pendingConfirm.action_id;
     setPendingConfirm(null);
+    setPartyEdit(null);
+    setDateEdit("");
     try {
       await api.post("/ai/chat/cancel", { action_id: aid });
     } catch (_) {
@@ -685,14 +752,34 @@ export default function AIChatbot() {
               </div>
               {pendingConfirm.preview?.rows?.length > 0 && (
                 <div className="mb-2 space-y-1.5 max-h-56 overflow-y-auto" data-testid="ai-order-preview">
-                  <div className="text-xs font-semibold text-slate-800" data-testid="ai-order-preview-date">
-                    Order date:{" "}
-                    {pendingConfirm.preview.order_date
-                      ? pendingConfirm.preview.order_date.split("-").reverse().join("/")
-                      : "Today"}
+                  <div className="rounded border border-amber-200 bg-white px-2 py-1.5 space-y-1.5" data-testid="ai-order-header-edit">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] uppercase font-bold text-slate-500 w-12 shrink-0">Party</span>
+                      <div className="flex-1 min-w-0">
+                        <PartyPicker
+                          value={(partyEdit || {}).name || pendingConfirm.preview.party}
+                          onPick={setPartyEdit}
+                        />
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2" data-testid="ai-order-preview-date">
+                      <span className="text-[10px] uppercase font-bold text-slate-500 w-12 shrink-0">Date</span>
+                      <input
+                        type="date"
+                        value={dateEdit || pendingConfirm.preview.order_date || new Date().toLocaleDateString("en-CA")}
+                        onChange={(e) => setDateEdit(e.target.value)}
+                        className="h-7 px-2 text-xs border border-slate-300 rounded-sm focus:outline-none focus:border-blue-500"
+                        data-testid="ai-order-date-input"
+                      />
+                    </label>
+                    {partyEdit && partyEdit.id !== pendingConfirm.preview.customer_id && (
+                      <div className="text-[10px] text-blue-700" data-testid="ai-order-party-changed-note">
+                        Party changed — items will be re-checked for {partyEdit.name} when you confirm.
+                      </div>
+                    )}
                   </div>
                   <div className="text-[10px] text-slate-600">
-                    {pendingConfirm.preview.party} — check items. If the AI picked the wrong one, press
+                    {(partyEdit || {}).name || pendingConfirm.preview.party} — check items. If the AI picked the wrong one, press
                     “Change” (it will remember for this party next time) or “Delete” to drop that line.
                   </div>
                   {pendingConfirm.preview.rows.map((r) => (

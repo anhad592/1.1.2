@@ -8616,6 +8616,8 @@ class AIChatRequest(BaseModel):
     image_base64: Optional[str] = None  # optional screenshot (raw base64 or data URL)
     item_overrides: Optional[Dict[str, str]] = None  # confirm: row index -> corrected item_id
     qty_overrides: Optional[Dict[str, int]] = None  # confirm: row index -> corrected quantity
+    customer_override: Optional[str] = None  # confirm: party picked on the card
+    order_date_override: Optional[str] = None  # confirm: YYYY-MM-DD picked on the card
 
 
 class AICancelRequest(BaseModel):
@@ -8649,6 +8651,8 @@ async def ai_chat_stream(
                 image_base64=body.image_base64,
                 item_overrides=body.item_overrides,
                 qty_overrides=body.qty_overrides,
+                customer_override=body.customer_override,
+                order_date_override=body.order_date_override,
             ):
                 yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
         except Exception as e:

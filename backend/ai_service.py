@@ -569,6 +569,8 @@ async def agent_stream(
     image_base64: Optional[str] = None,
     item_overrides: Optional[Dict[str, str]] = None,
     qty_overrides: Optional[Dict[str, int]] = None,
+    customer_override: Optional[str] = None,
+    order_date_override: Optional[str] = None,
 ) -> AsyncIterator[Dict[str, Any]]:
     """Main agent loop with tool-calling. Yields SSE-ready dicts:
         {type: session, session_id}
@@ -612,6 +614,13 @@ async def agent_stream(
             return
         tool = pending["tool"]
         args = pending["args"] or {}
+        if tool == "create_order" and customer_override:
+            # user picked a different party on the confirm card
+            c = await db.customers.find_one({"id": customer_override}, {"_id": 0, "id": 1, "name": 1})
+            if c:
+                args = {**args, "customer_id": c["id"], "party_name": c["name"]}
+        if tool == "create_order" and order_date_override:
+            args = {**args, "order_date": order_date_override}
         if tool == "create_order" and qty_overrides:
             # user fixed a quantity on the confirm banner
             items = [dict(r) for r in args.get("items") or []]
