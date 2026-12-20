@@ -44,6 +44,8 @@ def _redact(x) -> str:
         return ("Gemini usage limit reached on your Google API key (free tier allows only a few "
                 "requests per minute). Please wait a minute, or enable billing in Google AI Studio "
                 "to remove the limit.")
+    if _re.search(r"<html|<!doctype", t, _re.I):
+        return "The AI service is busy right now (gateway error). Please try again in a moment."
     return _KEY_RE.sub("key=***", t)
 
 # Chatbot + summaries run on Google Gemini with the owner's own key

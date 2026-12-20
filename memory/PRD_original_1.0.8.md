@@ -73,3 +73,4 @@ Full-stack Factory Order Management ERP (React + FastAPI + MongoDB): user roles,
 - AI pending confirm actions persisted in Mongo (ai_pending_actions, 24h TTL) instead of memory — fixes 'This action is no longer pending' after backend restart; failed executions re-offer the confirm card.
 - AI confirm card: change Party (search /customers/search) and Order date before confirming; sent as customer_override/order_date_override; tool_create_order accepts customer_id.
 - AI order lines: part-type (category) detected first from written text (item_category), item must match category else re-matched within category (_best_in_category) or left unresolved; source 'category_match'.
+- AI chat: gateway/HTML errors shown as friendly message; if Confirm never reached server, the confirm card (with edits) is restored for retry. Backend _redact hides HTML error bodies.

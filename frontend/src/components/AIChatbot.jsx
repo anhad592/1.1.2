@@ -412,6 +412,7 @@ export default function AIChatbot() {
     let sessionIdLocal = activeSessionId;
     let assistantText = "";
     let sawConfirm = false;
+    let notReached = false; // request never got a real answer from our server
 
     try {
       const resp = await fetch(`${BACKEND_URL}/api/ai/chat/stream`, {
@@ -425,7 +426,14 @@ export default function AIChatbot() {
       });
       if (!resp.ok) {
         const t = await resp.text();
-        throw new Error(t.slice(0, 200) || `HTTP ${resp.status}`);
+        let detail = "";
+        try { detail = JSON.parse(t).detail || ""; } catch (_) { void 0; }
+        // Gateway / proxy pages (502/503/504, HTML) mean the server was restarting or busy.
+        if (!detail || /<html|<!doctype/i.test(t) || resp.status >= 502) {
+          notReached = true;
+          throw new Error("Server is busy or restarting — nothing was saved. Please try again in a few seconds.");
+        }
+        throw new Error(typeof detail === "string" ? detail : `Error ${resp.status}`);
       }
       const reader = resp.body.getReader();
       const decoder = new TextDecoder("utf-8");
@@ -486,6 +494,7 @@ export default function AIChatbot() {
         }
       }
     } catch (e) {
+      if (e instanceof TypeError) notReached = true; // network failure before any reply
       if (e.name !== "AbortError") toast.error(String(e.message || e));
     } finally {
       setStreaming(false);
@@ -498,7 +507,7 @@ export default function AIChatbot() {
         void 0;
       }
     }
-    return { sawConfirm };
+    return { sawConfirm, notReached };
   };
 
   const sendText = async (text) => {
@@ -545,6 +554,7 @@ export default function AIChatbot() {
       const n = parseInt(v, 10);
       if (n > 0) qtys[k] = n;
     });
+    const snapshot = { itemOverrides, removedRows, qtyEdits, partyEdit, dateEdit };
     setPendingConfirm(null);
     setItemOverrides({});
     setRemovedRows({});
@@ -558,7 +568,7 @@ export default function AIChatbot() {
         created_at: new Date().toISOString(),
       },
     ]);
-    await streamRequest({
+    const res = await streamRequest({
       session_id: activeSessionId,
       message: `Confirmed: ${p.intent}`,
       confirm_action_id: p.action_id,
@@ -567,6 +577,15 @@ export default function AIChatbot() {
       ...(Object.keys(overrides).length ? { item_overrides: overrides } : {}),
       ...(Object.keys(qtys).length ? { qty_overrides: qtys } : {}),
     });
+    if (res.notReached && !res.sawConfirm) {
+      // Server never answered — the action is still waiting; bring the card back with all edits.
+      setPendingConfirm(p);
+      setItemOverrides(snapshot.itemOverrides);
+      setRemovedRows(snapshot.removedRows);
+      setQtyEdits(snapshot.qtyEdits);
+      setPartyEdit(snapshot.partyEdit);
+      setDateEdit(snapshot.dateEdit);
+    }
   };
 
   const cancelPending = async () => {
