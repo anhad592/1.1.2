@@ -599,6 +599,74 @@ async def _kit_counterpart(db, item: Dict[str, Any], want_kit: bool) -> Optional
     return None
 
 
+# Item category is decided FIRST from what the party wrote, then the model.
+# Order matters (lady footrest before footrest, side footrest before side stand…).
+_CATEGORY_RULES = [
+    ("center_stand_pin", r"cent(?:er|re)\s*stand\s*pin|\bc\.?\s*stand\s*pin"),
+    ("center_stand", r"cent(?:er|re)\s*stand|\bc\.?\s*stand\b|main\s*stand|\bcs\b"),
+    ("side_footrest", r"side\s*foot\s*rest|side\s*footrest"),
+    ("side_stand", r"side\s*stand|\bs\.?\s*stand\b|\bss\b"),
+    ("seat_kunda", r"k[ou]nd[ai]|seat\s*hook"),
+    ("front_no_plate", r"front\s*(?:no|number|num)\.?\s*plate|\bf\.?\s*no\.?\s*plate"),
+    ("rear_no_plate", r"(?:rear|back)\s*(?:no|number|num)\.?\s*plate|\br\.?\s*no\.?\s*plate"),
+    ("number_plate", r"(?:no|number|num)\.?\s*plate"),
+    ("lady_footrest", r"lad(?:y|ies)\s*foot|saree\s*guard"),
+    ("footrest_rod", r"foot\s*rest|footrest"),
+    ("handlebar", r"handle\s*bar|main\s*handle|handlebar"),
+    ("v_bracket", r"\bv[\s\-]*bra(?:c)?k"),
+]
+_CATEGORY_RES = [(c, re.compile(p, re.I)) for c, p in _CATEGORY_RULES]
+_CATEGORY_WORDS = {"side", "stand", "center", "centre", "cent", "main", "seat", "kunda", "kundi", "konda",
+                   "front", "rear", "back", "no", "number", "plate", "lady", "ladies", "foot", "rest",
+                   "footrest", "rod", "handle", "bar", "handlebar", "v", "bracket", "braket", "pin", "hook", "s", "c"}
+
+
+def item_category(text: str) -> Optional[str]:
+    for c, rx in _CATEGORY_RES:
+        if rx.search(text or ""):
+            return c
+    return None
+
+
+def _same_category(want: str, have: Optional[str]) -> bool:
+    if want == have:
+        return True
+    if want == "number_plate":
+        return have in ("front_no_plate", "rear_no_plate", "number_plate")
+    return False
+
+
+async def _best_in_category(db, cat: str, texts: List[str], habits: Optional[List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
+    """Best model match among items of this category only."""
+    cands = [x async for x in db.items.find({}, {"_id": 0}) if _same_category(cat, item_category(x.get("name")))]
+    if not cands:
+        return None
+    habit_ids = {h["item_id"] for h in (habits or [])}
+    best, best_key, tie = None, None, False
+    for txt in texts:
+        model = [t for t in re.split(r"[^0-9a-z]+", re.sub(r"(?<=[0-9a-z])[-.](?=[0-9a-z])", "", str(txt or "").lower()))
+                 if t and t not in _STOP_TOKENS and t not in _CATEGORY_WORDS]
+        if not model:
+            continue
+        nums = {t for t in model if t.isdigit()}
+        for x in cands:
+            ct = _toks(x.get("name"))
+            if nums and not nums & set(ct):
+                continue  # "200" must not become "150"
+            hits = sum(1 for q in model if _tok_hit(q, ct) or any(len(c) >= 3 and q.startswith(c) for c in ct))
+            if not hits:
+                continue
+            extras = len({t for t in ct if t not in _CATEGORY_WORDS}) - hits
+            key = (hits, x["id"] in habit_ids, -extras)
+            if best_key is None or key > best_key:
+                best, best_key, tie = x, key, False
+            elif key == best_key and x["id"] != best["id"]:
+                tie = True
+        if best:
+            break
+    return None if tie else best
+
+
 async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Resolve each requested row to a real item: explicit item_id → learned
     party alias → party's usual items from ALL past orders (incl. manual
@@ -654,6 +722,17 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
             f = await _fuzzy_find_item(db, written)
             it = (await db.items.find_one({"id": f["id"]}, {"_id": 0})) if f else None
             source = "ai_match" if it else source
+        # Category check: "SIDE STAND …" must never become a CENTER STAND item.
+        cat = item_category(written) or item_category(nm)
+        if cat and source not in ("corrected", "learned_party") and \
+                (not it or not _same_category(cat, item_category(it.get("name")))):
+            if habits is None and cust.get("id"):
+                habits = await party_item_habits(db, cust["id"])
+            alt = await _best_in_category(db, cat, [written, nm], habits)
+            if alt:
+                it, source = alt, "category_match"
+            elif it:
+                it, source = None, "unresolved"  # better to ask than to send the wrong part
         kit_note = None
         if it and source not in ("corrected", "learned_party") and _is_center_stand(it.get("name")):
             # Centre stands come with or without kit: follow what was written,

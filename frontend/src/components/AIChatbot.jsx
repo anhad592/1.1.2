@@ -31,6 +31,7 @@ const SOURCE_LABEL = {
   learned_global: "learned",
   party_habit: "party's usual item",
   kit_history: "kit as per party",
+  category_match: "matched by part type",
   ai_match: "AI guess",
   chosen: "AI guess",
   corrected: "corrected",
